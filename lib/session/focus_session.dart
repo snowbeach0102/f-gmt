@@ -1,0 +1,134 @@
+import 'package:flutter/widgets.dart';
+
+import '../models/distraction_log.dart';
+import '../models/distraction_reason.dart';
+
+typedef Now = DateTime Function();
+
+enum SessionState { idle, running, ended }
+
+/// 집중 세션 하나의 상태.
+///
+/// 경과 시간은 틱을 세지 않고 `시작 시각`과 `현재 시각`의 차이로 계산한다.
+/// 앱이 백그라운드에 있어도 복귀 즉시 실제 경과 시간이 표시된다.
+class FocusSession extends ChangeNotifier {
+  FocusSession({Now? now}) : _now = now ?? DateTime.now;
+
+  final Now _now;
+  SessionState _state = SessionState.idle;
+  DateTime? _startedAt;
+  DateTime? _endedAt;
+
+  /// 화면이 비활성(inactive)이 된 시각. paused 로 이어지면 이탈 시작 시각으로 쓴다.
+  DateTime? _inactiveAt;
+  DistractionLog? _openLog;
+  DistractionLog? _awaitingReason;
+  final List<DistractionLog> _logs = [];
+
+  SessionState get state => _state;
+  bool get isRunning => _state == SessionState.running;
+  DateTime? get startedAt => _startedAt;
+  List<DistractionLog> get logs => List.unmodifiable(_logs);
+
+  /// 사유 선택을 기다리는 가장 최근 이탈 기록.
+  DistractionLog? get awaitingReason => _awaitingReason;
+
+  Duration get elapsed {
+    final start = _startedAt;
+    if (start == null) return Duration.zero;
+    final elapsed = (_endedAt ?? _now()).difference(start);
+    return elapsed.isNegative ? Duration.zero : elapsed;
+  }
+
+  int _countOf(ReasonCategory category) =>
+      _logs.where((log) => log.reason.category == category).length;
+
+  int get confirmedCount => _countOf(ReasonCategory.confirmed);
+  int get excludedCount => _countOf(ReasonCategory.excluded);
+  int get undecidedCount => _countOf(ReasonCategory.undecided);
+
+  Duration get totalAway => _logs.fold(
+    Duration.zero,
+    (sum, log) => sum + (log.duration ?? Duration.zero),
+  );
+
+  /// 세션을 시작한다. 이미 진행 중이면 아무것도 하지 않고 false 를 돌려준다.
+  bool start() {
+    if (isRunning) return false;
+    _state = SessionState.running;
+    _startedAt = _now();
+    _endedAt = null;
+    _inactiveAt = null;
+    _openLog = null;
+    _awaitingReason = null;
+    _logs.clear();
+    notifyListeners();
+    return true;
+  }
+
+  void end() {
+    if (!isRunning) return;
+    _state = SessionState.ended;
+    _endedAt = _now();
+    _inactiveAt = null;
+    _openLog = null;
+    _awaitingReason = null;
+    notifyListeners();
+  }
+
+  /// 앱 생명주기 변화를 받아 이탈 후보를 기록한다.
+  ///
+  /// inactive 만으로는(알림창을 내리는 경우 등) 이탈로 보지 않고,
+  /// hidden/paused 까지 이어진 경우에만 inactive 시각부터 이탈로 기록한다.
+  void onLifecycle(AppLifecycleState state) {
+    if (!isRunning) return;
+    final now = _now();
+    switch (state) {
+      case AppLifecycleState.inactive:
+        if (_openLog == null) _inactiveAt ??= now;
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        _openLog ??= DistractionLog(leftAt: _inactiveAt ?? now);
+        _inactiveAt = null;
+      case AppLifecycleState.resumed:
+        _inactiveAt = null;
+        final log = _openLog;
+        if (log == null) return;
+        log.returnedAt = now;
+        _logs.add(log);
+        _openLog = null;
+        _awaitingReason = log;
+        notifyListeners();
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  void setReason(DistractionReason reason) {
+    final log = _awaitingReason;
+    if (log == null) return;
+    log.reason = reason;
+    _awaitingReason = null;
+    notifyListeners();
+  }
+
+  /// 이미 저장된 이탈 기록의 사유를 바꾼다. 세션이 끝난 뒤에도 가능하다.
+  void changeReason(DistractionLog log, DistractionReason reason) {
+    if (!_logs.contains(log)) return;
+    log.reason = reason;
+    notifyListeners();
+  }
+
+  void removeLog(DistractionLog log) {
+    if (!_logs.remove(log)) return;
+    if (identical(_awaitingReason, log)) _awaitingReason = null;
+    notifyListeners();
+  }
+
+  /// 사유를 고르지 않고 넘어간다. 이탈 기록은 "미선택"으로 남는다.
+  void skipReason() {
+    if (_awaitingReason == null) return;
+    _awaitingReason = null;
+    notifyListeners();
+  }
+}
