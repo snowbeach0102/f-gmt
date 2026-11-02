@@ -1,3 +1,7 @@
-# f_gmt_main
+# f-gmt
 
-A new Flutter project.
+집중 중 앱을 떠난 이탈을 측정하고 기록하는 Flutter 앱입니다.
+
+- 절대 시각 기반 집중 타이머
+- 앱 생명주기로 이탈 감지, 복귀 시 이유 선택
+- (예정) Spring Boot 서버 저장·통계, AI 코칭
