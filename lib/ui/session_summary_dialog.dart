@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/format.dart';
+import '../session/coaching.dart';
 import '../session/session_summary.dart';
 
 /// 세션이 끝난 직후와 "세션 요약 보기"에서 띄우는 요약 창.
@@ -47,6 +48,7 @@ class _SessionSummaryDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final goal = this.goal;
+    final tip = coachingFor(summary);
     return AlertDialog(
       title: const Text('세션 요약'),
       content: SingleChildScrollView(
@@ -96,6 +98,10 @@ class _SessionSummaryDialog extends StatelessWidget {
               for (final share in summary.reasonShares)
                 _ReasonBar(share: share),
             ],
+            if (tip != null) ...[
+              const SizedBox(height: 16),
+              _CoachingCard(tip: tip),
+            ],
           ],
         ),
       ),
@@ -122,6 +128,53 @@ class _Row extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [Text(label), Text(value)],
+      ),
+    );
+  }
+}
+
+class _CoachingCard extends StatelessWidget {
+  const _CoachingCard({required this.tip});
+
+  final CoachingTip tip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                tip.isPraise
+                    ? Icons.thumb_up_outlined
+                    : Icons.lightbulb_outline,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                tip.isPraise ? '잘하고 있어요' : '다음엔 이렇게 해 볼까요?',
+                style: theme.textTheme.titleSmall,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(tip.message),
+          if (tip.extra != null) ...[
+            const SizedBox(height: 8),
+            Text(tip.extra!),
+          ],
+          const SizedBox(height: 8),
+          Text('이번 세션 기록만 본 참고용 제안이에요.', style: theme.textTheme.bodySmall),
+        ],
       ),
     );
   }

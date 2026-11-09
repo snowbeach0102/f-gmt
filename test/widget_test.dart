@@ -182,6 +182,22 @@ void main() {
     await _endSession(tester);
   });
 
+  testWidgets('종료 요약에 이유에 맞는 처방 카드가 나온다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+    leaveAndReturn();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('숏폼·SNS'));
+    await tester.pumpAndSettle();
+
+    await _endSession(tester);
+
+    expect(find.text('다음엔 이렇게 해 볼까요?'), findsOneWidget);
+    expect(find.textContaining('손이 닿지 않는 곳'), findsOneWidget);
+    expect(find.text('이번 세션 기록만 본 참고용 제안이에요.'), findsOneWidget);
+  });
+
   testWidgets('이탈이 없으면 끝까지 집중했다고 알려 준다', (tester) async {
     await pumpPage(tester);
     await tester.tap(find.text('공부 시작'));
