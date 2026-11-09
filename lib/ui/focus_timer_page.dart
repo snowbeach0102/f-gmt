@@ -6,7 +6,9 @@ import '../core/format.dart';
 import '../models/distraction_log.dart';
 import '../models/distraction_reason.dart';
 import '../session/focus_session.dart';
+import 'app_theme.dart';
 import 'goal_picker.dart';
+import 'reason_style.dart';
 import 'session_summary_dialog.dart';
 
 class FocusTimerPage extends StatefulWidget {
@@ -140,18 +142,52 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     if (confirmed) _session.removeLog(log);
   }
 
-  Future<DistractionReason?> _pickReason(String title) {
+  Future<DistractionReason?> _pickReason(String title, {String? hint}) {
     return showModalBottomSheet<DistractionReason>(
       context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(padding: const EdgeInsets.all(16), child: Text(title)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                child: Text(
+                  title,
+                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (hint != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                  child: Text(
+                    hint,
+                    style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
               for (final reason in DistractionReason.choices)
                 ListTile(
-                  title: Text(reason.label),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: ReasonBadge(reason: reason, size: 38),
+                  title: Text(
+                    reason.label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: reason.category == ReasonCategory.excluded
+                      ? const Text('이탈 횟수에서는 빼요')
+                      : null,
                   onTap: () => Navigator.pop(sheetContext, reason),
                 ),
             ],
@@ -164,7 +200,10 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   /// 복귀 직후 방금 이탈의 사유를 묻는다. 고르지 않으면 "미선택"으로 남는다.
   Future<void> _askReason() async {
     _sheetOpen = true;
-    final picked = await _pickReason('방금 이탈은 어떤 이유였나요?');
+    final picked = await _pickReason(
+      '방금 이탈은 어떤 이유였나요?',
+      hint: "고르지 않고 닫으면 '미선택'으로 남아요.",
+    );
     _sheetOpen = false;
     if (picked != null) {
       _session.setReason(picked);
@@ -181,63 +220,113 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   @override
   Widget build(BuildContext context) {
     final running = _session.isRunning;
+    final colors = AppColors.of(context);
+    final onBreak = _session.isOnBreak;
+    final tone = !running
+        ? (fg: colors.neutral, bg: colors.neutralSoft)
+        : onBreak
+        ? (fg: colors.rest, bg: colors.restSoft)
+        : (fg: colors.focus, bg: colors.focusSoft);
+    const tall = Size(0, 52);
+
     return Scaffold(
       appBar: AppBar(title: const Text('집중 타이머')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+      body: SafeArea(
+        top: false,
+        // 작은 폰에서도 넘치지 않도록 화면 전체를 스크롤 가능하게 둔다.
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           children: [
-            const SizedBox(height: 8),
-            _TimerRing(
-              clock: formatClock(_session.focusTime),
-              progress: _session.progress,
-            ),
-            const SizedBox(height: 4),
-            Text(_stateLabel()),
-            const SizedBox(height: 12),
-            GoalPicker(
-              goal: _session.goal,
-              enabled: !running,
-              onChanged: _session.setGoal,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                FilledButton(
-                  onPressed: running ? null : _start,
-                  child: const Text('공부 시작'),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                child: Column(
+                  children: [
+                    _TimerRing(
+                      clock: formatClock(_session.focusTime),
+                      progress: _session.progress,
+                      color: tone.fg,
+                      track: running ? tone.bg : colors.neutralSoft,
+                    ),
+                    const SizedBox(height: 14),
+                    _StatePill(
+                      label: _stateLabel(),
+                      color: tone.fg,
+                      background: tone.bg,
+                    ),
+                    const SizedBox(height: 16),
+                    GoalPicker(
+                      goal: _session.goal,
+                      enabled: !running,
+                      onChanged: _session.setGoal,
+                    ),
+                  ],
                 ),
-                if (running)
-                  FilledButton.tonal(
-                    onPressed: _session.isOnBreak
-                        ? _session.endBreak
-                        : _session.startBreak,
-                    child: Text(_session.isOnBreak ? '휴식 끝' : '휴식 시작'),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: tall),
+                    onPressed: running ? null : _start,
+                    child: const Text('공부 시작'),
                   ),
-                OutlinedButton(
-                  onPressed: running ? _confirmEnd : null,
-                  child: const Text('종료'),
+                ),
+                if (running) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 5,
+                    child: FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        minimumSize: tall,
+                        backgroundColor: colors.restSoft,
+                        foregroundColor: colors.rest,
+                      ),
+                      onPressed: onBreak
+                          ? _session.endBreak
+                          : _session.startBreak,
+                      child: Text(onBreak ? '휴식 끝' : '휴식 시작'),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 3,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: tall),
+                    onPressed: running ? _confirmEnd : null,
+                    child: const Text('종료'),
+                  ),
                 ),
               ],
             ),
-            if (_session.state == SessionState.ended)
-              TextButton(
+            if (_session.state == SessionState.ended) ...[
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: tall),
                 onPressed: _showSummary,
-                child: const Text('세션 요약 보기'),
+                icon: const Icon(Icons.insights_outlined),
+                label: const Text('세션 요약 보기'),
               ),
-            const SizedBox(height: 12),
+            ],
+            const SizedBox(height: 14),
             _Summary(session: _session),
-            const SizedBox(height: 8),
-            Expanded(
-              child: _LogList(
-                logs: _session.logs,
-                onEdit: _editReason,
-                onDelete: _confirmDelete,
-              ),
-            ),
+            const SizedBox(height: 22),
+            if (_session.logs.isEmpty)
+              const _EmptyLogs()
+            else ...[
+              _LogHeader(count: _session.logs.length),
+              const SizedBox(height: 10),
+              for (final log in _session.logs)
+                _LogTile(
+                  log: log,
+                  onEdit: () => _editReason(log),
+                  onDelete: () => _confirmDelete(log),
+                ),
+            ],
           ],
         ),
       ),
@@ -261,17 +350,27 @@ class _FocusTimerPageState extends State<FocusTimerPage>
 }
 
 /// 경과 시간을 가운데에 두고, 목표가 있으면 둘레에 진행률을 그린다.
+/// 목표가 없으면 비어 있는 고리만 보여 준다.
 class _TimerRing extends StatelessWidget {
-  const _TimerRing({required this.clock, required this.progress});
+  const _TimerRing({
+    required this.clock,
+    required this.progress,
+    required this.color,
+    required this.track,
+  });
 
   final String clock;
   final double? progress;
+  final Color color;
+  final Color track;
+
+  static const _stroke = 12.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox.square(
-      dimension: 200,
+      dimension: 208,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -279,18 +378,77 @@ class _TimerRing extends StatelessWidget {
             SizedBox.expand(
               child: CircularProgressIndicator(
                 value: progress,
-                strokeWidth: 10,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                strokeWidth: _stroke,
+                strokeCap: StrokeCap.round,
+                color: color,
+                backgroundColor: track,
+              ),
+            )
+          else
+            SizedBox.expand(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: track, width: _stroke),
+                ),
               ),
             ),
           Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(32),
             child: FittedBox(
               child: Text(
                 clock,
                 style: theme.textTheme.displayMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -1,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 지금 상태를 색 점과 함께 알려 주는 알약 모양 표시.
+class _StatePill extends StatelessWidget {
+  const _StatePill({
+    required this.label,
+    required this.color,
+    required this.background,
+  });
+
+  final String label;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
               ),
             ),
           ),
@@ -307,17 +465,46 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _Stat(label: '확정 이탈', value: '${session.confirmedCount}회'),
-            _Stat(label: '제외', value: '${session.excludedCount}회'),
-            _Stat(label: '미확정', value: '${session.undecidedCount}회'),
-            _Stat(label: '총 이탈', value: formatAway(session.totalAway)),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: _Stat(
+                  label: '확정 이탈',
+                  value: '${session.confirmedCount}회',
+                  color: colors.away,
+                ),
+              ),
+              const VerticalDivider(),
+              Expanded(
+                child: _Stat(
+                  label: '제외',
+                  value: '${session.excludedCount}회',
+                  color: colors.neutral,
+                ),
+              ),
+              const VerticalDivider(),
+              Expanded(
+                child: _Stat(
+                  label: '미확정',
+                  value: '${session.undecidedCount}회',
+                  color: colors.rest,
+                ),
+              ),
+              const VerticalDivider(),
+              Expanded(
+                child: _Stat(
+                  label: '총 이탈',
+                  value: formatAway(session.totalAway),
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -325,56 +512,143 @@ class _Summary extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
+  const _Stat({required this.label, required this.value, required this.color});
 
   final String label;
   final String value;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value, style: Theme.of(context).textTheme.titleMedium),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        // 긴 시간("14분 0초")도 칸을 넘지 않도록 글자를 줄인다.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
 }
 
-class _LogList extends StatelessWidget {
-  const _LogList({
-    required this.logs,
+class _LogHeader extends StatelessWidget {
+  const _LogHeader({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Text(
+          '이탈 기록',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const Spacer(),
+        Text(
+          '$count건',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyLogs extends StatelessWidget {
+  const _EmptyLogs();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Column(
+        children: [
+          Icon(Icons.inbox_outlined, size: 36, color: muted),
+          const SizedBox(height: 10),
+          const Text(
+            '아직 이탈 기록이 없습니다',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '공부 중 앱을 떠났다 돌아오면 여기에 쌓여요',
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LogTile extends StatelessWidget {
+  const _LogTile({
+    required this.log,
     required this.onEdit,
     required this.onDelete,
   });
 
-  final List<DistractionLog> logs;
-  final ValueChanged<DistractionLog> onEdit;
-  final ValueChanged<DistractionLog> onDelete;
+  final DistractionLog log;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
-    if (logs.isEmpty) {
-      return const Center(child: Text('아직 이탈 기록이 없습니다'));
-    }
-    return ListView.builder(
-      itemCount: logs.length,
-      itemBuilder: (context, index) {
-        final log = logs[index];
-        return ListTile(
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: colors.card,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: colors.border),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+          leading: ReasonBadge(reason: log.reason),
+          // 알림 목록처럼 이유를 먼저, 나간 시각과 시간을 아래에 둔다.
           title: Text(
+            log.reason.label,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
             '${formatTimeOfDay(log.leftAt)} 이탈 · '
             '${formatAway(log.duration ?? Duration.zero)}',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
           ),
-          subtitle: Text(log.reason.label),
-          onTap: () => onEdit(log),
+          onTap: onEdit,
           trailing: IconButton(
             tooltip: '삭제',
             icon: const Icon(Icons.delete_outline),
-            onPressed: () => onDelete(log),
+            color: theme.colorScheme.onSurfaceVariant,
+            onPressed: onDelete,
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

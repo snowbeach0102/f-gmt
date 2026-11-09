@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_theme.dart';
+
 const _presetMinutes = [20, 25, 40, 60];
 const _maxGoalMinutes = 600;
 
@@ -28,23 +30,52 @@ class GoalPicker extends StatelessWidget {
     if (minutes != null) onChanged(Duration(minutes: minutes));
   }
 
+  Widget _chip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required ValueChanged<bool>? onSelected,
+  }) {
+    final colors = AppColors.of(context);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final labelColor = selected
+        ? colors.focus
+        : (enabled ? onSurface : onSurface.withValues(alpha: 0.55));
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      onSelected: onSelected,
+      // 진행 중에는 바꿀 수 없지만, 고른 목표는 그대로 보여 준다.
+      backgroundColor: colors.card,
+      selectedColor: colors.focusSoft,
+      disabledColor: selected ? colors.focusSoft : colors.card,
+      side: BorderSide(color: selected ? colors.focus : colors.border),
+      shape: const StadiumBorder(),
+      labelStyle: TextStyle(fontWeight: FontWeight.w600, color: labelColor),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
+      runSpacing: 4,
       children: [
         for (final minutes in _presetMinutes)
-          ChoiceChip(
-            label: Text('$minutes분'),
+          _chip(
+            context,
+            label: '$minutes분',
             selected: goal == Duration(minutes: minutes),
             onSelected: enabled
                 ? (selected) =>
                       onChanged(selected ? Duration(minutes: minutes) : null)
                 : null,
           ),
-        ChoiceChip(
-          label: Text(_isCustom ? '${goal!.inMinutes}분' : '직접 입력'),
+        _chip(
+          context,
+          label: _isCustom ? '${goal!.inMinutes}분' : '직접 입력',
           selected: _isCustom,
           onSelected: enabled ? (_) => _pickCustom(context) : null,
         ),

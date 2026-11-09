@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/format.dart';
 import '../session/coaching.dart';
 import '../session/session_summary.dart';
+import 'app_theme.dart';
+import 'reason_style.dart';
 
 /// 세션이 끝난 직후와 "세션 요약 보기"에서 띄우는 요약 창.
 Future<void> showSessionSummary(
@@ -47,53 +49,70 @@ class _SessionSummaryDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     final goal = this.goal;
     final tip = coachingFor(summary);
+    final rows = <_RowData>[
+      _RowData('총 시간', formatSpan(focusTime)),
+      if (breakTotal > Duration.zero) _RowData('휴식', formatSpan(breakTotal)),
+      if (goal != null)
+        _RowData(
+          '목표',
+          focusTime >= goal
+              ? '${goal.inMinutes}분 달성'
+              : '${goal.inMinutes}분 중 ${formatSpan(focusTime)}',
+        ),
+      _RowData('확정 이탈', '${summary.confirmedCount}회'),
+      _RowData(
+        '평균 이탈 시간',
+        summary.averageAway == null ? '-' : formatAway(summary.averageAway!),
+      ),
+      _RowData('가장 긴 집중 구간', formatSpan(summary.longestStretch)),
+      if (summary.confirmedCount > 0) ...[
+        _RowData(
+          '복귀 후 평균 집중 구간',
+          summary.afterReturnAverage == null
+              ? '-'
+              : formatSpan(summary.afterReturnAverage!),
+        ),
+        _RowData('마지막 복귀 후 집중', formatSpan(summary.lastStretch!)),
+      ],
+    ];
+
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
       title: const Text('세션 요약'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_headline, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 16),
-            _Row(label: '총 시간', value: formatSpan(focusTime)),
-            if (breakTotal > Duration.zero)
-              _Row(label: '휴식', value: formatSpan(breakTotal)),
-            if (goal != null)
-              _Row(
-                label: '목표',
-                value: focusTime >= goal
-                    ? '${goal.inMinutes}분 달성'
-                    : '${goal.inMinutes}분 중 ${formatSpan(focusTime)}',
+            _Headline(text: _headline, noAway: summary.averageAway == null),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: colors.border),
+                borderRadius: BorderRadius.circular(16),
               ),
-            _Row(label: '확정 이탈', value: '${summary.confirmedCount}회'),
-            _Row(
-              label: '평균 이탈 시간',
-              value: summary.averageAway == null
-                  ? '-'
-                  : formatAway(summary.averageAway!),
+              child: Column(
+                children: [
+                  for (var i = 0; i < rows.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _Row(label: rows[i].label, value: rows[i].value),
+                  ],
+                ],
+              ),
             ),
-            _Row(
-              label: '가장 긴 집중 구간',
-              value: formatSpan(summary.longestStretch),
-            ),
-            if (summary.confirmedCount > 0) ...[
-              _Row(
-                label: '복귀 후 평균 집중 구간',
-                value: summary.afterReturnAverage == null
-                    ? '-'
-                    : formatSpan(summary.afterReturnAverage!),
-              ),
-              _Row(
-                label: '마지막 복귀 후 집중',
-                value: formatSpan(summary.lastStretch!),
-              ),
-            ],
             if (summary.reasonShares.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text('이탈 이유', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 20),
+              Text(
+                '이탈 이유',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
               const SizedBox(height: 8),
               for (final share in summary.reasonShares)
                 _ReasonBar(share: share),
@@ -102,15 +121,66 @@ class _SessionSummaryDialog extends StatelessWidget {
               const SizedBox(height: 16),
               _CoachingCard(tip: tip),
             ],
+            const SizedBox(height: 8),
           ],
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       actions: [
         FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(96, 46)),
           onPressed: () => Navigator.pop(context),
           child: const Text('닫기'),
         ),
       ],
+    );
+  }
+}
+
+class _RowData {
+  const _RowData(this.label, this.value);
+
+  final String label;
+  final String value;
+}
+
+/// 요약 맨 위의 한 줄. 몇 번 나갔는지보다 얼마나 빨리 돌아왔는지를 먼저 말한다.
+class _Headline extends StatelessWidget {
+  const _Headline({required this.text, required this.noAway});
+
+  final String text;
+  final bool noAway;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.focusSoft,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            noAway ? Icons.check_circle_outline : Icons.replay,
+            color: colors.focus,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: colors.focus,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -123,11 +193,21 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [Text(label), Text(value)],
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
       ),
     );
   }
@@ -141,12 +221,14 @@ class _CoachingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final accent = tip.isPraise ? colors.focus : colors.rest;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        color: tip.isPraise ? colors.focusSoft : colors.restSoft,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,11 +240,15 @@ class _CoachingCard extends StatelessWidget {
                     ? Icons.thumb_up_outlined
                     : Icons.lightbulb_outline,
                 size: 18,
+                color: accent,
               ),
               const SizedBox(width: 6),
               Text(
                 tip.isPraise ? '잘하고 있어요' : '다음엔 이렇게 해 볼까요?',
-                style: theme.textTheme.titleSmall,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: accent,
+                ),
               ),
             ],
           ),
@@ -173,7 +259,12 @@ class _CoachingCard extends StatelessWidget {
             Text(tip.extra!),
           ],
           const SizedBox(height: 8),
-          Text('이번 세션 기록만 본 참고용 제안이에요.', style: theme.textTheme.bodySmall),
+          Text(
+            '이번 세션 기록만 본 참고용 제안이에요.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
@@ -187,15 +278,34 @@ class _ReasonBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final tone = reasonTone(colors, share.reason.category);
     final percent = (share.share * 100).round();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
         children: [
-          Text('${share.reason.label} · ${share.count}회 ($percent%)'),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(value: share.share),
+          ReasonBadge(reason: share.reason, size: 32),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${share.reason.label} · ${share.count}회 ($percent%)',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 5),
+                LinearProgressIndicator(
+                  value: share.share,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(99),
+                  color: tone.fg,
+                  backgroundColor: colors.neutralSoft,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
