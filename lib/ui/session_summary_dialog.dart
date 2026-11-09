@@ -7,14 +7,16 @@ import '../session/session_summary.dart';
 Future<void> showSessionSummary(
   BuildContext context, {
   required SessionSummary summary,
-  required Duration elapsed,
+  required Duration focusTime,
+  Duration breakTotal = Duration.zero,
   Duration? goal,
 }) {
   return showDialog<void>(
     context: context,
     builder: (_) => _SessionSummaryDialog(
       summary: summary,
-      elapsed: elapsed,
+      focusTime: focusTime,
+      breakTotal: breakTotal,
       goal: goal,
     ),
   );
@@ -23,12 +25,16 @@ Future<void> showSessionSummary(
 class _SessionSummaryDialog extends StatelessWidget {
   const _SessionSummaryDialog({
     required this.summary,
-    required this.elapsed,
+    required this.focusTime,
+    required this.breakTotal,
     this.goal,
   });
 
   final SessionSummary summary;
-  final Duration elapsed;
+
+  /// 휴식을 뺀 시간.
+  final Duration focusTime;
+  final Duration breakTotal;
   final Duration? goal;
 
   String get _headline {
@@ -50,13 +56,15 @@ class _SessionSummaryDialog extends StatelessWidget {
           children: [
             Text(_headline, style: theme.textTheme.titleMedium),
             const SizedBox(height: 16),
-            _Row(label: '총 시간', value: formatSpan(elapsed)),
+            _Row(label: '총 시간', value: formatSpan(focusTime)),
+            if (breakTotal > Duration.zero)
+              _Row(label: '휴식', value: formatSpan(breakTotal)),
             if (goal != null)
               _Row(
                 label: '목표',
-                value: elapsed >= goal
+                value: focusTime >= goal
                     ? '${goal.inMinutes}분 달성'
-                    : '${goal.inMinutes}분 중 ${formatSpan(elapsed)}',
+                    : '${goal.inMinutes}분 중 ${formatSpan(focusTime)}',
               ),
             _Row(label: '확정 이탈', value: '${summary.confirmedCount}회'),
             _Row(
@@ -69,6 +77,18 @@ class _SessionSummaryDialog extends StatelessWidget {
               label: '가장 긴 집중 구간',
               value: formatSpan(summary.longestStretch),
             ),
+            if (summary.confirmedCount > 0) ...[
+              _Row(
+                label: '복귀 후 평균 집중 구간',
+                value: summary.afterReturnAverage == null
+                    ? '-'
+                    : formatSpan(summary.afterReturnAverage!),
+              ),
+              _Row(
+                label: '마지막 복귀 후 집중',
+                value: formatSpan(summary.lastStretch!),
+              ),
+            ],
             if (summary.reasonShares.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text('이탈 이유', style: theme.textTheme.titleSmall),

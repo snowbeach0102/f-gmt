@@ -10,11 +10,7 @@ void main() {
   void advance(Duration duration) => clock = clock.add(duration);
 
   /// [minutesIn] 분 시점에 [away] 동안 나갔다 돌아와 사유를 고른다.
-  void leave(
-    int minutesIn,
-    Duration away,
-    DistractionReason? reason,
-  ) {
+  void leave(int minutesIn, Duration away, DistractionReason? reason) {
     clock = DateTime(2026, 11, 9, 20).add(Duration(minutes: minutesIn));
     session.onLifecycle(AppLifecycleState.inactive);
     session.onLifecycle(AppLifecycleState.paused);

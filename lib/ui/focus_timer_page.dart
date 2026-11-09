@@ -68,9 +68,9 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   void _announceGoal() {
     if (_goalAnnounced || !_session.goalReached) return;
     _goalAnnounced = true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('목표 시간을 채웠어요. 더 이어가도 좋아요.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('목표 시간을 채웠어요. 더 이어가도 좋아요.')));
   }
 
   void _start() {
@@ -89,7 +89,8 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     await showSessionSummary(
       context,
       summary: summary,
-      elapsed: _session.elapsed,
+      focusTime: _session.focusTime,
+      breakTotal: _session.breakTotal,
       goal: _session.goal,
     );
   }
@@ -188,7 +189,7 @@ class _FocusTimerPageState extends State<FocusTimerPage>
           children: [
             const SizedBox(height: 8),
             _TimerRing(
-              clock: formatClock(_session.elapsed),
+              clock: formatClock(_session.focusTime),
               progress: _session.progress,
             ),
             const SizedBox(height: 4),
@@ -200,14 +201,22 @@ class _FocusTimerPageState extends State<FocusTimerPage>
               onChanged: _session.setGoal,
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 FilledButton(
                   onPressed: running ? null : _start,
                   child: const Text('공부 시작'),
                 ),
-                const SizedBox(width: 12),
+                if (running)
+                  FilledButton.tonal(
+                    onPressed: _session.isOnBreak
+                        ? _session.endBreak
+                        : _session.startBreak,
+                    child: Text(_session.isOnBreak ? '휴식 끝' : '휴식 시작'),
+                  ),
                 OutlinedButton(
                   onPressed: running ? _confirmEnd : null,
                   child: const Text('종료'),
@@ -239,6 +248,8 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     final goal = _session.goal;
     return switch (_session.state) {
       SessionState.idle => '시작 전',
+      SessionState.running when _session.isOnBreak =>
+        '휴식 중 · ${formatAway(_session.currentBreak)}',
       SessionState.running when goal == null => '집중 중',
       SessionState.running when _session.goalReached => '목표 달성 · 계속 집중 중',
       SessionState.running =>

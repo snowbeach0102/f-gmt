@@ -254,4 +254,72 @@ void main() {
     await _endSession(tester);
     expect(find.text('20분 달성'), findsOneWidget);
   });
+
+  testWidgets('휴식 버튼은 진행 중에만 보이고 휴식 중에는 타이머가 멈춘다', (tester) async {
+    await pumpPage(tester);
+    expect(find.text('휴식 시작'), findsNothing);
+
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+    clock = clock.add(const Duration(minutes: 5));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('00:05:00'), findsOneWidget);
+
+    await tester.tap(find.text('휴식 시작'));
+    await tester.pump();
+    clock = clock.add(const Duration(minutes: 3));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('00:05:00'), findsOneWidget);
+    expect(find.text('휴식 중 · 3분 0초'), findsOneWidget);
+
+    await tester.tap(find.text('휴식 끝'));
+    await tester.pump();
+    clock = clock.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('00:06:00'), findsOneWidget);
+    expect(find.text('집중 중'), findsOneWidget);
+
+    await _endSession(tester);
+    expect(find.text('휴식'), findsOneWidget);
+    expect(find.text('3분 0초'), findsOneWidget);
+  });
+
+  testWidgets('휴식 중에 앱을 떠났다 돌아와도 사유를 묻지 않는다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+    await tester.tap(find.text('휴식 시작'));
+    await tester.pump();
+
+    leaveAndReturn();
+    await tester.pumpAndSettle();
+
+    expect(find.text('방금 이탈은 어떤 이유였나요?'), findsNothing);
+    expect(session.logs, isEmpty);
+
+    await _endSession(tester);
+  });
+
+  testWidgets('이탈이 있으면 요약에 복귀 후 집중 구간이 나온다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+    leaveAndReturn();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('숏폼·SNS'));
+    await tester.pumpAndSettle();
+    clock = clock.add(const Duration(minutes: 7));
+
+    await _endSession(tester);
+
+    expect(find.text('복귀 후 평균 집중 구간'), findsOneWidget);
+    expect(find.text('마지막 복귀 후 집중'), findsOneWidget);
+    final lastRow = find
+        .ancestor(of: find.text('마지막 복귀 후 집중'), matching: find.byType(Row))
+        .first;
+    expect(
+      find.descendant(of: lastRow, matching: find.text('7분 0초')),
+      findsOneWidget,
+    );
+  });
 }
