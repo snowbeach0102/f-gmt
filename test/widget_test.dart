@@ -14,11 +14,21 @@ Future<void> _endSession(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// 종료 직후 뜨는 세션 요약 창을 닫는다.
+Future<void> _closeSummary(WidgetTester tester) async {
+  await tester.tap(find.text('닫기'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late DateTime clock;
   late FocusSession session;
 
   Future<void> pumpPage(WidgetTester tester) async {
+    // 목표 칩과 진행 링이 들어가 기본 테스트 화면(800x600)에는 목록이 들어가지 않는다.
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(home: FocusTimerPage(session: session)),
     );
@@ -135,5 +145,113 @@ void main() {
     expect(session.logs, isEmpty);
 
     await _endSession(tester);
+  });
+
+  testWidgets('종료하면 세션 요약이 뜨고 다시 볼 수 있다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+    leaveAndReturn();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('숏폼·SNS'));
+    await tester.pumpAndSettle();
+
+    await _endSession(tester);
+
+    expect(find.text('세션 요약'), findsOneWidget);
+    expect(find.text('평균 30초 만에 돌아왔어요'), findsOneWidget);
+    expect(find.text('숏폼·SNS · 1회 (100%)'), findsOneWidget);
+
+    await _closeSummary(tester);
+    expect(find.text('세션 요약'), findsNothing);
+
+    await tester.tap(find.text('세션 요약 보기'));
+    await tester.pumpAndSettle();
+    expect(find.text('세션 요약'), findsOneWidget);
+  });
+
+  testWidgets('작은 폰 화면에서도 목표를 고른 채 레이아웃이 넘치지 않는다', (tester) async {
+    await pumpPage(tester);
+    tester.view.physicalSize = const Size(360, 640);
+
+    await tester.tap(find.text('25분'));
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    await _endSession(tester);
+  });
+
+  testWidgets('이탈이 없으면 끝까지 집중했다고 알려 준다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+
+    await _endSession(tester);
+
+    expect(find.text('끝까지 집중했어요'), findsOneWidget);
+  });
+
+  testWidgets('목표 칩을 고르면 진행 링이 생기고 다시 누르면 사라진다', (tester) async {
+    await pumpPage(tester);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await tester.tap(find.text('25분'));
+    await tester.pump();
+    expect(session.goal, const Duration(minutes: 25));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.tap(find.text('25분'));
+    await tester.pump();
+    expect(session.goal, isNull);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('직접 입력으로 목표를 정하고 잘못된 값은 거절한다', (tester) async {
+    await pumpPage(tester);
+
+    await tester.tap(find.text('직접 입력'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.tap(find.text('확인'));
+    await tester.pump();
+    expect(find.text('1~600분 사이로 입력해 주세요'), findsOneWidget);
+    expect(session.goal, isNull);
+
+    await tester.enterText(find.byType(TextField), '30');
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(session.goal, const Duration(minutes: 30));
+    expect(find.text('30분'), findsOneWidget);
+  });
+
+  testWidgets('진행 중에는 목표를 바꿀 수 없다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+
+    await tester.tap(find.text('25분'));
+    await tester.pump();
+    expect(session.goal, isNull);
+
+    await _endSession(tester);
+  });
+
+  testWidgets('목표 시간을 채우면 한 번 알려 주고 세션은 계속된다', (tester) async {
+    await pumpPage(tester);
+    await tester.tap(find.text('20분'));
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+    expect(find.text('집중 중 · 목표 20분의 0%'), findsOneWidget);
+
+    clock = clock.add(const Duration(minutes: 20));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('목표 시간을 채웠어요. 더 이어가도 좋아요.'), findsOneWidget);
+    expect(find.text('목표 달성 · 계속 집중 중'), findsOneWidget);
+    expect(session.isRunning, isTrue);
+
+    await _endSession(tester);
+    expect(find.text('20분 달성'), findsOneWidget);
   });
 }

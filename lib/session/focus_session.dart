@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../models/distraction_log.dart';
 import '../models/distraction_reason.dart';
+import 'session_summary.dart';
 
 typedef Now = DateTime Function();
 
@@ -25,10 +26,43 @@ class FocusSession extends ChangeNotifier {
   DistractionLog? _awaitingReason;
   final List<DistractionLog> _logs = [];
 
+  /// 목표 집중 시간. null 이면 목표 없이 잰다. 진행 중에는 바꾸지 못한다.
+  Duration? _goal;
+
   SessionState get state => _state;
   bool get isRunning => _state == SessionState.running;
   DateTime? get startedAt => _startedAt;
   List<DistractionLog> get logs => List.unmodifiable(_logs);
+  Duration? get goal => _goal;
+
+  /// 목표 대비 진행률 (0~1). 목표가 없으면 null.
+  double? get progress {
+    final goal = _goal;
+    if (goal == null) return null;
+    return (elapsed.inMilliseconds / goal.inMilliseconds).clamp(0.0, 1.0);
+  }
+
+  bool get goalReached {
+    final goal = _goal;
+    return goal != null && elapsed >= goal;
+  }
+
+  /// 종료된 세션의 요약. 종료 전에는 null.
+  SessionSummary? get summary {
+    final start = _startedAt;
+    final end = _endedAt;
+    if (_state != SessionState.ended || start == null || end == null) {
+      return null;
+    }
+    return SessionSummary.from(startedAt: start, endedAt: end, logs: _logs);
+  }
+
+  /// 목표 시간을 정한다. 0 이하이면 목표 없음으로 본다.
+  void setGoal(Duration? goal) {
+    if (isRunning) return;
+    _goal = (goal == null || goal <= Duration.zero) ? null : goal;
+    notifyListeners();
+  }
 
   /// 사유 선택을 기다리는 가장 최근 이탈 기록.
   DistractionLog? get awaitingReason => _awaitingReason;

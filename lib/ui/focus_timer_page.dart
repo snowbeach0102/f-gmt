@@ -6,6 +6,8 @@ import '../core/format.dart';
 import '../models/distraction_log.dart';
 import '../models/distraction_reason.dart';
 import '../session/focus_session.dart';
+import 'goal_picker.dart';
+import 'session_summary_dialog.dart';
 
 class FocusTimerPage extends StatefulWidget {
   const FocusTimerPage({super.key, this.session});
@@ -22,6 +24,7 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   late final FocusSession _session = widget.session ?? FocusSession();
   Timer? _refresh;
   bool _sheetOpen = false;
+  bool _goalAnnounced = false;
 
   @override
   void initState() {
@@ -55,19 +58,40 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   /// 화면 갱신용일 뿐이며 시간을 세지 않는다. 시간은 항상 시작 시각과의 차이로 계산한다.
   void _startRefresh() {
     _refresh?.cancel();
-    _refresh = Timer.periodic(
-      const Duration(milliseconds: 250),
-      (_) => setState(() {}),
+    _refresh = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      setState(() {});
+      _announceGoal();
+    });
+  }
+
+  /// 목표 시간을 채우는 순간 한 번만 알린다. 세션은 계속 진행된다.
+  void _announceGoal() {
+    if (_goalAnnounced || !_session.goalReached) return;
+    _goalAnnounced = true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('목표 시간을 채웠어요. 더 이어가도 좋아요.')),
     );
   }
 
   void _start() {
+    _goalAnnounced = false;
     if (_session.start()) _startRefresh();
   }
 
   void _end() {
     _refresh?.cancel();
     _session.end();
+  }
+
+  Future<void> _showSummary() async {
+    final summary = _session.summary;
+    if (summary == null) return;
+    await showSessionSummary(
+      context,
+      summary: summary,
+      elapsed: _session.elapsed,
+      goal: _session.goal,
+    );
   }
 
   Future<bool> _confirm({
@@ -101,7 +125,9 @@ class _FocusTimerPageState extends State<FocusTimerPage>
       content: '종료하면 경과 시간이 멈춥니다.',
       actionLabel: '종료',
     );
-    if (confirmed) _end();
+    if (!confirmed) return;
+    _end();
+    if (mounted) await _showSummary();
   }
 
   Future<void> _confirmDelete(DistractionLog log) async {
@@ -160,16 +186,20 @@ class _FocusTimerPageState extends State<FocusTimerPage>
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            const SizedBox(height: 24),
-            Text(
-              formatClock(_session.elapsed),
-              style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
             const SizedBox(height: 8),
-            Text(_stateLabel(_session.state)),
-            const SizedBox(height: 24),
+            _TimerRing(
+              clock: formatClock(_session.elapsed),
+              progress: _session.progress,
+            ),
+            const SizedBox(height: 4),
+            Text(_stateLabel()),
+            const SizedBox(height: 12),
+            GoalPicker(
+              goal: _session.goal,
+              enabled: !running,
+              onChanged: _session.setGoal,
+            ),
+            const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -184,7 +214,12 @@ class _FocusTimerPageState extends State<FocusTimerPage>
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            if (_session.state == SessionState.ended)
+              TextButton(
+                onPressed: _showSummary,
+                child: const Text('세션 요약 보기'),
+              ),
+            const SizedBox(height: 12),
             _Summary(session: _session),
             const SizedBox(height: 8),
             Expanded(
@@ -200,11 +235,58 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     );
   }
 
-  String _stateLabel(SessionState state) => switch (state) {
-    SessionState.idle => '시작 전',
-    SessionState.running => '집중 중',
-    SessionState.ended => '종료됨',
-  };
+  String _stateLabel() {
+    final goal = _session.goal;
+    return switch (_session.state) {
+      SessionState.idle => '시작 전',
+      SessionState.running when goal == null => '집중 중',
+      SessionState.running when _session.goalReached => '목표 달성 · 계속 집중 중',
+      SessionState.running =>
+        '집중 중 · 목표 ${goal!.inMinutes}분의 '
+            '${(_session.progress! * 100).floor()}%',
+      SessionState.ended => '종료됨',
+    };
+  }
+}
+
+/// 경과 시간을 가운데에 두고, 목표가 있으면 둘레에 진행률을 그린다.
+class _TimerRing extends StatelessWidget {
+  const _TimerRing({required this.clock, required this.progress});
+
+  final String clock;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox.square(
+      dimension: 200,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (progress != null)
+            SizedBox.expand(
+              child: CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 10,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: FittedBox(
+              child: Text(
+                clock,
+                style: theme.textTheme.displayMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Summary extends StatelessWidget {
