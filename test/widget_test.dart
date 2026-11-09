@@ -48,6 +48,19 @@ void main() {
     session = FocusSession(now: () => clock);
   });
 
+  testWidgets('앱을 열면 시작 전 상태와 목표 칩, 빈 기록 안내가 보인다', (tester) async {
+    await pumpPage(tester);
+
+    expect(find.text('00:00:00'), findsOneWidget);
+    expect(find.text('시작 전'), findsOneWidget);
+    expect(find.text('아직 이탈 기록이 없습니다'), findsOneWidget);
+    for (final label in ['20분', '25분', '40분', '60분', '직접 입력']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('휴식 시작'), findsNothing);
+    expect(find.text('세션 요약 보기'), findsNothing);
+  });
+
   testWidgets('시작 버튼을 누르면 집중 중이 되고 시작 버튼이 비활성화된다', (tester) async {
     await pumpPage(tester);
 
