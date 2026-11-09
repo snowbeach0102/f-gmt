@@ -3,19 +3,28 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/format.dart';
+import '../data/study_store.dart';
 import '../models/distraction_log.dart';
-import '../models/distraction_reason.dart';
+import '../models/subject.dart';
 import '../session/focus_session.dart';
+import '../session/pomodoro.dart';
 import 'app_theme.dart';
 import 'goal_picker.dart';
-import 'reason_style.dart';
+import 'log_tile.dart';
+import 'memo_sheet.dart';
+import 'reason_sheet.dart';
 import 'session_summary_dialog.dart';
+import 'settings_page.dart';
+import 'subject_picker.dart';
 
 class FocusTimerPage extends StatefulWidget {
-  const FocusTimerPage({super.key, this.session});
+  const FocusTimerPage({super.key, this.session, this.store});
 
   /// 테스트에서 가짜 시계를 쓰는 세션을 넣기 위한 주입 지점.
   final FocusSession? session;
+
+  /// 기록·과목·메모·설정을 저장하는 곳. 없으면 타이머만 쓴다(저장·과목·메모·설정 없음).
+  final StudyStore? store;
 
   @override
   State<FocusTimerPage> createState() => _FocusTimerPageState();
@@ -27,18 +36,24 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   Timer? _refresh;
   bool _sheetOpen = false;
   bool _goalAnnounced = false;
+  int? _appliedDefaultGoal;
+
+  StudyStore? get _store => widget.store;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _applySettings(firstTime: true);
     _session.addListener(_onSessionChanged);
+    _store?.addListener(_onStoreChanged);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_onSessionChanged);
+    _store?.removeListener(_onStoreChanged);
     _refresh?.cancel();
     if (widget.session == null) _session.dispose();
     super.dispose();
@@ -47,8 +62,12 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _session.onLifecycle(state);
-    // 복귀 즉시 실제 경과 시간으로 다시 그린다.
-    if (state == AppLifecycleState.resumed && mounted) setState(() {});
+    if (state == AppLifecycleState.resumed && mounted) {
+      // 화면 밖에 있던 동안 지나간 포모도로·휴식 시간을 돌아오자마자 처리한다.
+      _handleTick();
+      // 복귀 즉시 실제 경과 시간으로 다시 그린다.
+      setState(() {});
+    }
   }
 
   void _onSessionChanged() {
@@ -57,13 +76,98 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     if (_session.awaitingReason != null && !_sheetOpen) _askReason();
   }
 
+  void _onStoreChanged() {
+    if (!mounted) return;
+    _applySettings();
+    setState(() {});
+  }
+
+  /// 설정 화면에서 정한 값을 세션에 옮긴다. 진행 중에는 세션이 알아서 무시한다.
+  ///
+  /// 값이 그대로면 아무것도 하지 않는다(세션 알림이 저장소 알림을 부르는 고리를 막는다).
+  void _applySettings({bool firstTime = false}) {
+    final store = _store;
+    if (store == null || _session.isRunning) return;
+    final settings = store.settings;
+
+    final plan = settings.pomodoroEnabled
+        ? PomodoroPlan(
+            focus: Duration(minutes: settings.pomodoroFocusMinutes),
+            rest: Duration(minutes: settings.pomodoroRestMinutes),
+          )
+        : null;
+    final current = _session.pomodoro;
+    if (current?.focus != plan?.focus || current?.rest != plan?.rest) {
+      _session.setPomodoro(plan);
+    }
+
+    final maxBreak = settings.maxBreakMinutes == null
+        ? null
+        : Duration(minutes: settings.maxBreakMinutes!);
+    if (_session.maxBreak != maxBreak) _session.setMaxBreak(maxBreak);
+
+    final defaultGoal = settings.defaultGoalMinutes;
+    if (firstTime) {
+      if (_session.goal == null && defaultGoal != null) {
+        _session.setGoal(Duration(minutes: defaultGoal));
+      }
+      final last = store.subjectById(settings.lastSubjectId);
+      if (last != null && _session.subjectId == null) {
+        _session.setSubject(last.id, last.name);
+      }
+    } else if (defaultGoal != _appliedDefaultGoal) {
+      _session.setGoal(
+        defaultGoal == null ? null : Duration(minutes: defaultGoal),
+      );
+    }
+    _appliedDefaultGoal = defaultGoal;
+
+    // 고른 과목이 설정 화면에서 지워졌거나 이름이 바뀌었으면 맞춘다.
+    final subjectId = _session.subjectId;
+    if (subjectId != null) {
+      final subject = store.subjectById(subjectId);
+      if (subject == null) {
+        _session.setSubject(null, null);
+      } else if (subject.name != _session.subjectName) {
+        _session.setSubject(subject.id, subject.name);
+      }
+    }
+  }
+
   /// 화면 갱신용일 뿐이며 시간을 세지 않는다. 시간은 항상 시작 시각과의 차이로 계산한다.
   void _startRefresh() {
     _refresh?.cancel();
     _refresh = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _handleTick();
       setState(() {});
       _announceGoal();
     });
+  }
+
+  /// 세션이 시간 때문에 스스로 한 일(포모도로 전환 등)을 짧게 알린다.
+  void _handleTick() {
+    final plan = _session.pomodoro;
+    switch (_session.tick()) {
+      case SessionTick.pomodoroBreakStarted:
+        _toast(
+          plan == null
+              ? '집중 시간을 채웠어요. 쉬어 가요.'
+              : '집중 ${plan.focus.inMinutes}분 끝! ${plan.rest.inMinutes}분 쉬어요.',
+        );
+      case SessionTick.pomodoroBreakEnded:
+        _toast('휴식이 끝났어요. 다시 집중해 볼까요?');
+      case SessionTick.breakLimitReached:
+        _toast('휴식 시간이 다 돼서 자동으로 끝냈어요.');
+      case SessionTick.none:
+        break;
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// 목표 시간을 채우는 순간 한 번만 알린다. 세션은 계속 진행된다.
@@ -77,12 +181,32 @@ class _FocusTimerPageState extends State<FocusTimerPage>
 
   void _start() {
     _goalAnnounced = false;
-    if (_session.start()) _startRefresh();
+    if (!_session.start()) return;
+    _startRefresh();
+    final subjectId = _session.subjectId;
+    final store = _store;
+    if (store != null && store.settings.lastSubjectId != subjectId) {
+      store.updateSettings(
+        subjectId == null
+            ? store.settings.copyWith(clearLastSubject: true)
+            : store.settings.copyWith(lastSubjectId: subjectId),
+      );
+    }
   }
 
   void _end() {
     _refresh?.cancel();
     _session.end();
+    // 끝나는 순간 기록으로 저장한다. 앱을 닫아도 남는다.
+    final record = _session.toRecord();
+    if (record != null) _store?.upsertRecord(record);
+  }
+
+  /// 끝난 세션에서 이탈 기록을 고치거나 지우면, 이미 저장된 기록에도 반영한다.
+  /// 기록 탭에서 지운 세션이 되살아나지 않도록, 저장소에 남아 있을 때만 고친다.
+  void _syncSavedLogs() {
+    final record = _session.toRecord();
+    if (record != null) _store?.updateRecordLogs(record.id, record.logs);
   }
 
   Future<void> _showSummary() async {
@@ -139,69 +263,17 @@ class _FocusTimerPageState extends State<FocusTimerPage>
       content: '삭제한 기록은 되돌릴 수 없습니다.',
       actionLabel: '삭제',
     );
-    if (confirmed) _session.removeLog(log);
-  }
-
-  Future<DistractionReason?> _pickReason(String title, {String? hint}) {
-    return showModalBottomSheet<DistractionReason>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                child: Text(
-                  title,
-                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              if (hint != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                  child: Text(
-                    hint,
-                    style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              for (final reason in DistractionReason.choices)
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: ReasonBadge(reason: reason, size: 38),
-                  title: Text(
-                    reason.label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: reason.category == ReasonCategory.excluded
-                      ? const Text('이탈 횟수에서는 빼요')
-                      : null,
-                  onTap: () => Navigator.pop(sheetContext, reason),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+    if (!confirmed) return;
+    _session.removeLog(log);
+    _syncSavedLogs();
   }
 
   /// 복귀 직후 방금 이탈의 사유를 묻는다. 고르지 않으면 "미선택"으로 남는다.
   Future<void> _askReason() async {
     _sheetOpen = true;
-    final picked = await _pickReason(
-      '방금 이탈은 어떤 이유였나요?',
+    final picked = await showReasonSheet(
+      context,
+      title: '방금 이탈은 어떤 이유였나요?',
       hint: "고르지 않고 닫으면 '미선택'으로 남아요.",
     );
     _sheetOpen = false;
@@ -213,15 +285,41 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   }
 
   Future<void> _editReason(DistractionLog log) async {
-    final picked = await _pickReason('이탈 사유 변경');
-    if (picked != null) _session.changeReason(log, picked);
+    final picked = await showReasonSheet(context, title: '이탈 사유 변경');
+    if (picked == null) return;
+    _session.changeReason(log, picked);
+    _syncSavedLogs();
+  }
+
+  Future<void> _writeMemo() async {
+    final store = _store;
+    if (store == null) return;
+    final text = await showMemoSheet(
+      context,
+      subjectName: _session.subjectName,
+    );
+    if (text == null) return;
+    store.addMemo(
+      text,
+      sessionId: _session.id,
+      subjectName: _session.subjectName,
+    );
+    _toast('질문을 적어 뒀어요. 기록 탭에서 다시 볼 수 있어요.');
+  }
+
+  void _addSubject(String name) {
+    final subject = _store?.addSubject(name);
+    if (subject != null) _session.setSubject(subject.id, subject.name);
   }
 
   @override
   Widget build(BuildContext context) {
     final running = _session.isRunning;
     final colors = AppColors.of(context);
+    final store = _store;
     final onBreak = _session.isOnBreak;
+    final plan = _session.pomodoro;
+    final pomodoroRunning = running && plan != null;
     final tone = !running
         ? (fg: colors.neutral, bg: colors.neutralSoft)
         : onBreak
@@ -229,105 +327,160 @@ class _FocusTimerPageState extends State<FocusTimerPage>
         : (fg: colors.focus, bg: colors.focusSoft);
     const tall = Size(0, 52);
 
+    // 포모도로 중에는 지금 단계의 남은 시간을 크게 보여 주고, 총 집중 시간은 따로 둔다.
+    final String clock;
+    final double? ringProgress;
+    if (pomodoroRunning) {
+      final left = _session.isAutoBreak
+          ? plan.rest - _session.currentBreak
+          : plan.focus - _session.cycleFocus;
+      clock = formatClock(left.isNegative ? Duration.zero : left);
+      ringProgress = _session.cycleProgress;
+    } else {
+      clock = formatClock(_session.focusTime);
+      ringProgress = _session.progress;
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('집중 타이머')),
+      appBar: AppBar(
+        title: const Text('집중 타이머'),
+        actions: [if (store != null) SettingsButton(store: store)],
+      ),
       body: SafeArea(
         top: false,
-        // 작은 폰에서도 넘치지 않도록 화면 전체를 스크롤 가능하게 둔다.
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-                child: Column(
+        // 웹·태블릿처럼 넓은 화면에서도 폰 너비 정도로 가운데에 모은다.
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            // 작은 폰에서도 넘치지 않도록 화면 전체를 스크롤 가능하게 둔다.
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                    child: Column(
+                      children: [
+                        _TimerRing(
+                          clock: clock,
+                          progress: ringProgress,
+                          color: tone.fg,
+                          track: running ? tone.bg : colors.neutralSoft,
+                        ),
+                        const SizedBox(height: 14),
+                        _StatePill(
+                          label: _stateLabel(),
+                          color: tone.fg,
+                          background: tone.bg,
+                        ),
+                        if (pomodoroRunning) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '총 집중 ${formatClock(_session.focusTime)}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        GoalPicker(
+                          goal: _session.goal,
+                          enabled: !running,
+                          onChanged: _session.setGoal,
+                        ),
+                        if (store != null) ...[
+                          const SizedBox(height: 14),
+                          SubjectPicker(
+                            subjects: store.subjects,
+                            selectedId: _session.subjectId,
+                            enabled: !running,
+                            onSelected: (Subject? subject) =>
+                                _session.setSubject(subject?.id, subject?.name),
+                            onAdd: _addSubject,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
                   children: [
-                    _TimerRing(
-                      clock: formatClock(_session.focusTime),
-                      progress: _session.progress,
-                      color: tone.fg,
-                      track: running ? tone.bg : colors.neutralSoft,
+                    Expanded(
+                      flex: 5,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(minimumSize: tall),
+                        onPressed: running ? null : _start,
+                        child: const Text('공부 시작'),
+                      ),
                     ),
-                    const SizedBox(height: 14),
-                    _StatePill(
-                      label: _stateLabel(),
-                      color: tone.fg,
-                      background: tone.bg,
-                    ),
-                    const SizedBox(height: 16),
-                    GoalPicker(
-                      goal: _session.goal,
-                      enabled: !running,
-                      onChanged: _session.setGoal,
+                    if (running) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 5,
+                        child: FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            minimumSize: tall,
+                            backgroundColor: colors.restSoft,
+                            foregroundColor: colors.rest,
+                          ),
+                          onPressed: onBreak
+                              ? _session.endBreak
+                              : _session.startBreak,
+                          child: Text(onBreak ? '휴식 끝' : '휴식 시작'),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(minimumSize: tall),
+                        onPressed: running ? _confirmEnd : null,
+                        child: const Text('종료'),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: tall),
-                    onPressed: running ? null : _start,
-                    child: const Text('공부 시작'),
-                  ),
-                ),
-                if (running) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 5,
-                    child: FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        minimumSize: tall,
-                        backgroundColor: colors.restSoft,
-                        foregroundColor: colors.rest,
-                      ),
-                      onPressed: onBreak
-                          ? _session.endBreak
-                          : _session.startBreak,
-                      child: Text(onBreak ? '휴식 끝' : '휴식 시작'),
-                    ),
+                if (running && store != null) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: tall),
+                    onPressed: _writeMemo,
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('막힌 질문 메모'),
                   ),
                 ],
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 3,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: tall),
-                    onPressed: running ? _confirmEnd : null,
-                    child: const Text('종료'),
+                if (_session.state == SessionState.ended) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(minimumSize: tall),
+                    onPressed: _showSummary,
+                    icon: const Icon(Icons.insights_outlined),
+                    label: const Text('세션 요약 보기'),
                   ),
-                ),
+                ],
+                const SizedBox(height: 14),
+                _Summary(session: _session),
+                const SizedBox(height: 22),
+                if (_session.logs.isEmpty)
+                  const _EmptyLogs()
+                else ...[
+                  _LogHeader(count: _session.logs.length),
+                  const SizedBox(height: 10),
+                  for (final log in _session.logs)
+                    DistractionLogTile(
+                      log: log,
+                      onEdit: () => _editReason(log),
+                      onDelete: () => _confirmDelete(log),
+                    ),
+                ],
               ],
             ),
-            if (_session.state == SessionState.ended) ...[
-              const SizedBox(height: 10),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(minimumSize: tall),
-                onPressed: _showSummary,
-                icon: const Icon(Icons.insights_outlined),
-                label: const Text('세션 요약 보기'),
-              ),
-            ],
-            const SizedBox(height: 14),
-            _Summary(session: _session),
-            const SizedBox(height: 22),
-            if (_session.logs.isEmpty)
-              const _EmptyLogs()
-            else ...[
-              _LogHeader(count: _session.logs.length),
-              const SizedBox(height: 10),
-              for (final log in _session.logs)
-                _LogTile(
-                  log: log,
-                  onEdit: () => _editReason(log),
-                  onDelete: () => _confirmDelete(log),
-                ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -335,10 +488,16 @@ class _FocusTimerPageState extends State<FocusTimerPage>
 
   String _stateLabel() {
     final goal = _session.goal;
+    final plan = _session.pomodoro;
     return switch (_session.state) {
       SessionState.idle => '시작 전',
+      SessionState.running when _session.isAutoBreak && plan != null =>
+        '쉬는 시간 · ${plan.rest.inMinutes}분 중 '
+            '${formatAway(_session.currentBreak)}',
       SessionState.running when _session.isOnBreak =>
         '휴식 중 · ${formatAway(_session.currentBreak)}',
+      SessionState.running when plan != null =>
+        '집중 ${_session.cycleNumber}번째 · ${plan.focus.inMinutes}분',
       SessionState.running when goal == null => '집중 중',
       SessionState.running when _session.goalReached => '목표 달성 · 계속 집중 중',
       SessionState.running =>
@@ -466,45 +625,53 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final stats = [
+      _Stat(
+        label: '확정 이탈',
+        value: '${session.confirmedCount}회',
+        color: colors.away,
+      ),
+      _Stat(
+        label: '제외',
+        value: '${session.excludedCount}회',
+        color: colors.neutral,
+      ),
+      _Stat(
+        label: '미확정',
+        value: '${session.undecidedCount}회',
+        color: colors.rest,
+      ),
+      _Stat(
+        label: '총 이탈',
+        value: formatAway(session.totalAway),
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+    ];
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-        child: IntrinsicHeight(
-          child: Row(
-            children: [
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        // IntrinsicHeight 는 글꼴이 다른 환경(웹)에서 높이가 어긋나 오류가 나서 쓰지 않는다.
+        // 칸 구분선은 칸의 왼쪽 테두리로 그린다.
+        child: Row(
+          children: [
+            for (var i = 0; i < stats.length; i++)
               Expanded(
-                child: _Stat(
-                  label: '확정 이탈',
-                  value: '${session.confirmedCount}회',
-                  color: colors.away,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: i == 0
+                        ? null
+                        : Border(left: BorderSide(color: colors.border)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: stats[i],
+                  ),
                 ),
               ),
-              const VerticalDivider(),
-              Expanded(
-                child: _Stat(
-                  label: '제외',
-                  value: '${session.excludedCount}회',
-                  color: colors.neutral,
-                ),
-              ),
-              const VerticalDivider(),
-              Expanded(
-                child: _Stat(
-                  label: '미확정',
-                  value: '${session.undecidedCount}회',
-                  color: colors.rest,
-                ),
-              ),
-              const VerticalDivider(),
-              Expanded(
-                child: _Stat(
-                  label: '총 이탈',
-                  value: formatAway(session.totalAway),
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -598,56 +765,6 @@ class _EmptyLogs extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: muted),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _LogTile extends StatelessWidget {
-  const _LogTile({
-    required this.log,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  final DistractionLog log;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: colors.card,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: colors.border),
-        ),
-        child: ListTile(
-          contentPadding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
-          leading: ReasonBadge(reason: log.reason),
-          // 알림 목록처럼 이유를 먼저, 나간 시각과 시간을 아래에 둔다.
-          title: Text(
-            log.reason.label,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          subtitle: Text(
-            '${formatTimeOfDay(log.leftAt)} 이탈 · '
-            '${formatAway(log.duration ?? Duration.zero)}',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          onTap: onEdit,
-          trailing: IconButton(
-            tooltip: '삭제',
-            icon: const Icon(Icons.delete_outline),
-            color: theme.colorScheme.onSurfaceVariant,
-            onPressed: onDelete,
-          ),
-        ),
       ),
     );
   }

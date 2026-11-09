@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../models/break_span.dart';
 import '../models/distraction_log.dart';
 import '../models/distraction_reason.dart';
+import '../models/study_record.dart';
+import 'pomodoro.dart';
 import 'session_summary.dart';
 
 typedef Now = DateTime Function();
@@ -33,6 +35,62 @@ class FocusSession extends ChangeNotifier {
   /// 끝난 휴식들과, 지금 진행 중인 휴식의 시작 시각.
   final List<BreakSpan> _breaks = [];
   DateTime? _breakStartedAt;
+
+  /// 세션 번호. 시작할 때 정해지며 저장된 기록·메모와 이어 주는 열쇠다.
+  String? _id;
+
+  /// 공부 시작 전에 고른 과목. 진행 중에는 바꾸지 못한다.
+  String? _subjectId;
+  String? _subjectName;
+
+  /// 시작하는 순간의 목표·과목. 끝난 뒤에 칩을 눌러 바꿔도 저장된 기록은 그대로여야 해서 따로 둔다.
+  Duration? _runGoal;
+  String? _runSubjectId;
+  String? _runSubjectName;
+
+  /// 포모도로 계획과 수동 휴식의 최대 시간. 진행 중에는 바꾸지 못한다.
+  PomodoroPlan? _pomodoro;
+  Duration? _maxBreak;
+
+  /// 지금 휴식이 포모도로가 자동으로 시작한 것인지.
+  bool _breakIsAuto = false;
+
+  /// 끝낸 포모도로 집중 횟수, 그리고 현재 바퀴가 시작될 때의 집중 시간.
+  int _cycles = 0;
+  Duration _cycleBase = Duration.zero;
+
+  String? get id => _id;
+  String? get subjectId => _subjectId;
+  String? get subjectName => _subjectName;
+  PomodoroPlan? get pomodoro => _pomodoro;
+  Duration? get maxBreak => _maxBreak;
+
+  /// 지금 휴식이 포모도로의 자동 휴식인지.
+  bool get isAutoBreak => isOnBreak && _breakIsAuto;
+
+  /// 몇 번째 집중 바퀴인지 (1부터).
+  int get cycleNumber => _cycles + 1;
+
+  /// 현재 바퀴에서 집중한 시간.
+  Duration get cycleFocus {
+    final span = focusTime - _cycleBase;
+    return span.isNegative ? Duration.zero : span;
+  }
+
+  /// 포모도로 진행률 (0~1). 집중 중에는 차오르고, 자동 휴식 중에는 줄어든다.
+  /// 포모도로가 꺼져 있으면 null.
+  double? get cycleProgress {
+    final plan = _pomodoro;
+    if (plan == null) return null;
+    if (isAutoBreak) {
+      final left = 1 - currentBreak.inMilliseconds / plan.rest.inMilliseconds;
+      return left.clamp(0.0, 1.0);
+    }
+    return (cycleFocus.inMilliseconds / plan.focus.inMilliseconds).clamp(
+      0.0,
+      1.0,
+    );
+  }
 
   SessionState get state => _state;
   bool get isRunning => _state == SessionState.running;
@@ -94,6 +152,83 @@ class FocusSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 공부 시작 전에 과목을 고른다. 진행 중에는 바꾸지 못한다.
+  void setSubject(String? id, String? name) {
+    if (isRunning) return;
+    _subjectId = id;
+    _subjectName = name;
+    notifyListeners();
+  }
+
+  /// 포모도로를 켜거나 끈다. 진행 중에는 바꾸지 못한다.
+  void setPomodoro(PomodoroPlan? plan) {
+    if (isRunning) return;
+    _pomodoro = plan;
+    notifyListeners();
+  }
+
+  /// 수동 휴식의 최대 시간. 진행 중에는 바꾸지 못한다.
+  void setMaxBreak(Duration? max) {
+    if (isRunning) return;
+    _maxBreak = (max == null || max <= Duration.zero) ? null : max;
+    notifyListeners();
+  }
+
+  /// 끝난 세션을 저장용 기록으로 바꾼다. 끝나기 전에는 null.
+  StudyRecord? toRecord() {
+    final id = _id;
+    final start = _startedAt;
+    final end = _endedAt;
+    if (_state != SessionState.ended ||
+        id == null ||
+        start == null ||
+        end == null) {
+      return null;
+    }
+    return StudyRecord(
+      id: id,
+      startedAt: start,
+      endedAt: end,
+      goal: _runGoal,
+      logs: List.of(_logs),
+      breaks: List.of(_breaks),
+      subjectId: _runSubjectId,
+      subjectName: _runSubjectName,
+    );
+  }
+
+  /// 시간이 흐르며 세션이 스스로 해야 할 일을 한다. 화면의 갱신 타이머가 부른다.
+  ///
+  /// - 포모도로: 집중 시간을 채우면 휴식을, 휴식 시간을 채우면 집중을 시작한다.
+  /// - 수동 휴식이 최대 시간을 넘으면 휴식을 끝낸다.
+  ///
+  /// 앱이 화면 밖에 있던 동안에는 불리지 않으므로, 돌아왔을 때 한꺼번에 처리한다.
+  SessionTick tick() {
+    if (!isRunning) return SessionTick.none;
+    if (isOnBreak) {
+      final plan = _pomodoro;
+      if (_breakIsAuto && plan != null) {
+        if (currentBreak >= plan.rest) {
+          endBreak();
+          return SessionTick.pomodoroBreakEnded;
+        }
+      } else {
+        final max = _maxBreak;
+        if (max != null && currentBreak >= max) {
+          endBreak();
+          return SessionTick.breakLimitReached;
+        }
+      }
+      return SessionTick.none;
+    }
+    final plan = _pomodoro;
+    if (plan != null && cycleFocus >= plan.focus) {
+      _startBreak(auto: true);
+      return SessionTick.pomodoroBreakStarted;
+    }
+    return SessionTick.none;
+  }
+
   /// 사유 선택을 기다리는 가장 최근 이탈 기록.
   DistractionLog? get awaitingReason => _awaitingReason;
 
@@ -121,6 +256,10 @@ class FocusSession extends ChangeNotifier {
     if (isRunning) return false;
     _state = SessionState.running;
     _startedAt = _now();
+    _id = _startedAt!.microsecondsSinceEpoch.toString();
+    _runGoal = _goal;
+    _runSubjectId = _subjectId;
+    _runSubjectName = _subjectName;
     _endedAt = null;
     _inactiveAt = null;
     _openLog = null;
@@ -128,6 +267,9 @@ class FocusSession extends ChangeNotifier {
     _logs.clear();
     _breaks.clear();
     _breakStartedAt = null;
+    _breakIsAuto = false;
+    _cycles = 0;
+    _cycleBase = Duration.zero;
     notifyListeners();
     return true;
   }
@@ -147,9 +289,13 @@ class FocusSession extends ChangeNotifier {
   /// 휴식을 시작한다. 진행 중이 아니거나 이미 휴식 중이면 false.
   ///
   /// 휴식 중에는 앱을 떠나도 이탈로 기록하지 않는다.
-  bool startBreak() {
+  bool startBreak() => _startBreak(auto: false);
+
+  bool _startBreak({required bool auto}) {
     if (!isRunning || isOnBreak) return false;
     _breakStartedAt = _now();
+    _breakIsAuto = auto;
+    if (auto) _cycles++;
     _inactiveAt = null;
     notifyListeners();
     return true;
@@ -168,6 +314,11 @@ class FocusSession extends ChangeNotifier {
       BreakSpan(startedAt: start, endedAt: now.isBefore(start) ? start : now),
     );
     _breakStartedAt = null;
+    // 자동 휴식이 끝나면 새 집중 바퀴가 지금부터 시작된다.
+    if (_breakIsAuto) {
+      _breakIsAuto = false;
+      _cycleBase = focusTime;
+    }
   }
 
   /// 앱 생명주기 변화를 받아 이탈 후보를 기록한다.

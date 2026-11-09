@@ -6,4 +6,14 @@ class BreakSpan {
   final DateTime endedAt;
 
   Duration get duration => endedAt.difference(startedAt);
+
+  Map<String, dynamic> toJson() => {
+    'startedAt': startedAt.toIso8601String(),
+    'endedAt': endedAt.toIso8601String(),
+  };
+
+  factory BreakSpan.fromJson(Map<String, dynamic> json) => BreakSpan(
+    startedAt: DateTime.parse(json['startedAt'] as String),
+    endedAt: DateTime.parse(json['endedAt'] as String),
+  );
 }

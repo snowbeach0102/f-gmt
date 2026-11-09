@@ -259,9 +259,7 @@ abstract final class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colors.card,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(28),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         titleTextStyle: TextStyle(
           color: scheme.onSurface,
           fontSize: 20,
@@ -288,6 +286,52 @@ abstract final class AppTheme {
           fontFamily: fontFamily,
         ),
         shape: round14,
+      ),
+      // 고른 칸은 청록 바탕으로 칠해 탭 막대·칩과 같은 색 말을 쓴다.
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.focusSoft
+                : Colors.transparent,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.focus
+                : scheme.onSurface,
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: scheme.outline)),
+          textStyle: WidgetStatePropertyAll(
+            TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              fontFamily: fontFamily,
+            ),
+          ),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.card,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: colors.focusSoft,
+        elevation: 0,
+        height: 68,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? colors.focus
+                : scheme.onSurfaceVariant,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            color: selected ? colors.focus : scheme.onSurfaceVariant,
+            fontFamily: fontFamily,
+          );
+        }),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

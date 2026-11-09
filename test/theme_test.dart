@@ -91,6 +91,19 @@ void main() {
     expect(find.text('이탈 횟수에서는 빼요'), findsNWidgets(2));
   });
 
+  testWidgets('넓은 화면(웹)에서도 본문이 폰 너비 정도로 모이고 오류가 없다', (tester) async {
+    await pumpApp(tester, ThemeMode.light, const Size(1800, 900));
+    session.start();
+    clock = clock.add(const Duration(minutes: 3));
+    await tester.pump();
+
+    expect(
+      tester.getSize(find.byType(Card).first).width,
+      lessThanOrEqualTo(560),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   test('모든 이유에 아이콘이 있고 분류마다 다른 색을 쓴다', () {
     for (final reason in DistractionReason.values) {
       expect(reasonIcon(reason), isA<IconData>());
