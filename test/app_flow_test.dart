@@ -108,6 +108,40 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('시트가 열린 사이 다시 이탈해도 시트는 한 번만 뜨고 새 이탈은 미선택으로 남는다', (
+    tester,
+  ) async {
+    const sheetTitle = '방금 이탈은 어떤 이유였나요?';
+    await pumpShell(tester);
+    await tester.tap(find.text('공부 시작'));
+    await tester.pump();
+
+    void leaveAndReturn() {
+      clock = clock.add(const Duration(minutes: 5));
+      session.onLifecycle(AppLifecycleState.inactive);
+      session.onLifecycle(AppLifecycleState.paused);
+      clock = clock.add(const Duration(minutes: 1));
+      session.onLifecycle(AppLifecycleState.resumed);
+    }
+
+    leaveAndReturn(); // 이탈 A
+    await tester.pumpAndSettle();
+    expect(find.text(sheetTitle), findsOneWidget);
+
+    leaveAndReturn(); // 시트가 열린 채로 이탈 B
+    await tester.pumpAndSettle();
+    expect(find.text(sheetTitle), findsOneWidget);
+
+    await tester.tap(find.text('숏폼·SNS'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(sheetTitle), findsNothing);
+    expect(session.logs, hasLength(2));
+    expect(session.logs[0].reason, DistractionReason.shortForm);
+    expect(session.logs[1].reason, DistractionReason.unselected);
+    expect(session.awaitingReason, isNull);
+  });
+
   group('탭 구조', () {
     testWidgets('아래에 타이머·기록·통계 탭이 있고 설정은 톱니바퀴로 연다', (tester) async {
       await pumpShell(tester);

@@ -278,14 +278,20 @@ class _FocusTimerPageState extends State<FocusTimerPage>
       title: '방금 이탈은 어떤 이유였나요?',
       hint: "고르지 않고 닫으면 '미선택'으로 남아요.",
     );
-    _sheetOpen = false;
-    if (picked != null) {
-      _session.setReason(picked, log: log);
-    } else {
-      _session.skipReason(log: log);
+    // 아래 처리가 끝날 때까지 _sheetOpen 을 유지한다. 사유를 저장하면 리스너가
+    // 불리는데, 그 자리에서 "대기 중인 새 이탈"용 시트가 또 뜨는 것을 막기 위해서다.
+    try {
+      if (picked != null) {
+        _session.setReason(picked, log: log);
+      } else {
+        _session.skipReason(log: log);
+      }
+      // 시트가 열린 사이 새 이탈이 생겼다면 다시 묻지 않고 "미선택"으로 남긴다.
+      // 사유는 기록 탭에서 나중에 바꿀 수 있다.
+      if (_session.awaitingReason != null) _session.skipReason();
+    } finally {
+      _sheetOpen = false;
     }
-    // 시트가 열린 사이 새 이탈이 생겼다면 이어서 묻는다.
-    if (mounted && _session.awaitingReason != null) _askReason();
   }
 
   Future<void> _editReason(DistractionLog log) async {
