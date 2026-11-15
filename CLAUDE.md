@@ -160,7 +160,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 - 이어받기(다른 컴퓨터): `git fetch && git checkout feat/nudge-notifications && git pull`, 그다음 9장의 시작 순서.
 
 ### 내일 다른 컴퓨터에서 시작하는 법 (요약)
-1. 위 이어받기 → `flutter pub get` → `flutter analyze` → `flutter test`(**223개 통과**가 나와야 한다).
+1. 위 이어받기 → `flutter pub get` → `flutter analyze` → `flutter test`(**223개 통과**가 나와야 한다). 푸시한 뒤 **원격에서 새로 받은 사본**(`git clone --branch feat/nudge-notifications`)에서 `analyze` 이상 없음·`test` 223개 통과를 이 PC에서 확인했다(2026-11-16). 이때 `flutter pub get`이 "Windows 개발자 모드를 켜라(`start ms-settings:developers`)"는 안내를 출력했지만 분석·테스트는 통과했다. **폰에 설치(`flutter run`)하려면 개발자 모드가 필요할 수 있고, 시스템 설정이라 사용자가 직접 켠다.**
 2. **폰이 필요하면** 9장 "환경 메모"의 폰 연결·서명 경고를 먼저 읽는다. 특히 **다른 컴퓨터에서 설치하면 서명이 달라 설치가 막힐 수 있고, 풀려면 폰의 앱을 지워야 해서 저장된 기록이 사라진다.** 지우기 전에 반드시 사용자에게 묻는다. 폰 없이 할 수 있는 일(통계 화면, 문서, 테스트)부터 하는 것도 방법이다.
 3. 바로 코딩하지 말고 사용자에게 아래 "결정을 기다리는 질문"을 묻는다. 내가 추천하는 순서: ① 통계에 "미션 한 이탈 vs 안 한 이탈" 비교(`DistractionLog.missionDone`이 이미 저장됨, 폰 없이 만들 수 있다) ② PRD v1.1(지금까지 더한 기능이 PRD 범위 밖이다) ③ 폰에서 남은 확인 ④ 푸시한 브랜치의 PR·합치기.
 
