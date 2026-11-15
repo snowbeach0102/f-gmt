@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../data/study_store.dart';
 import '../models/app_settings.dart';
+import '../models/nudge_level.dart';
 import '../models/subject.dart';
+import '../nudge/nudge_platform.dart';
+import '../nudge/nudge_scope.dart';
 import 'app_theme.dart';
 import 'goal_picker.dart';
 import 'subject_picker.dart';
@@ -62,6 +65,26 @@ class SettingsPage extends StatelessWidget {
       ),
     );
     return ok ?? false;
+  }
+
+  /// 알림 강도를 바꾼다. "알림+미션"을 고르는데 권한이 없으면 왜 필요한지 설명하고 설정으로 안내한다.
+  /// 허용하지 않아도 강도는 저장되고, 그동안은 알림만 보낸다(앱이 알아서 알림으로 대신한다).
+  Future<void> _setNudgeLevel(BuildContext context, NudgeLevel level) async {
+    _update((s) => s.copyWith(nudgeLevel: level));
+    if (level != NudgeLevel.notifyMission) return;
+    final platform = NudgeScope.maybeOf(context);
+    if (platform == null || await platform.hasOverlayPermission()) return;
+    if (!context.mounted) return;
+    final open = await _confirm(
+      context,
+      title: "'다른 앱 위에 표시' 권한이 필요해요",
+      content:
+          '다른 앱을 보고 있을 때 이 앱을 앞으로 가져와서 이번에 할 일을 적게 하려면 '
+          '이 권한이 있어야 해요. 설정에서 이 앱을 허용해 주세요.\n\n'
+          '허용하지 않으면 알림만 보내요.',
+      action: '설정 열기',
+    );
+    if (open) await platform.openOverlaySettings();
   }
 
   Future<void> _renameSubject(BuildContext context, Subject subject) async {
@@ -195,6 +218,36 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                     _Section(
+                      title: '이탈 알림',
+                      caption:
+                          '앱을 떠난 지 3분, 10분이 되면 계획에 있던 일인지 물어봐요. '
+                          '"알림+미션"은 3분이 되면 앱을 앞으로 가져와 이번에 할 일을 '
+                          '따라 쓰게 해요. 켜 두면 공부하는 동안 알림창에 "공부 중"이 떠 있어요.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: double.infinity,
+                            child: SegmentedButton<NudgeLevel>(
+                              showSelectedIcon: false,
+                              segments: [
+                                for (final level in NudgeLevel.values)
+                                  ButtonSegment(
+                                    value: level,
+                                    label: Text(level.label),
+                                  ),
+                              ],
+                              selected: {settings.nudgeLevel},
+                              onSelectionChanged: (levels) =>
+                                  _setNudgeLevel(context, levels.single),
+                            ),
+                          ),
+                          if (settings.nudgeLevel == NudgeLevel.notifyMission)
+                            const _MissionPermissionNote(),
+                        ],
+                      ),
+                    ),
+                    _Section(
                       title: '화면 모양',
                       child: SizedBox(
                         width: double.infinity,
@@ -299,6 +352,83 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "알림+미션"을 골랐을 때 '다른 앱 위에 표시' 권한이 있는지 보여 주고, 없으면 설정으로 안내한다.
+/// 설정에서 허용하고 돌아오면 바로 다시 확인한다.
+class _MissionPermissionNote extends StatefulWidget {
+  const _MissionPermissionNote();
+
+  @override
+  State<_MissionPermissionNote> createState() => _MissionPermissionNoteState();
+}
+
+class _MissionPermissionNoteState extends State<_MissionPermissionNote>
+    with WidgetsBindingObserver {
+  bool? _granted;
+  NudgePlatform? _platform;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _platform = NudgeScope.maybeOf(context);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final granted = await _platform?.hasOverlayPermission();
+    if (mounted && granted != _granted) setState(() => _granted = granted);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = _platform;
+    final granted = _granted;
+    if (platform == null || granted == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: granted
+          ? Text(
+              '권한이 허용돼 있어요. 이번에 할 일을 비워 두고 시작하면 알림만 보내요.',
+              style: style,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "아직 '다른 앱 위에 표시' 권한이 없어서 지금은 알림만 보내요.",
+                  style: style,
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: platform.openOverlaySettings,
+                  child: const Text('권한 허용하러 가기'),
+                ),
+              ],
+            ),
     );
   }
 }

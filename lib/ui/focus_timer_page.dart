@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../core/format.dart';
 import '../data/study_store.dart';
 import '../models/distraction_log.dart';
+import '../models/nudge_level.dart';
 import '../models/subject.dart';
+import '../nudge/nudge_scheduler.dart';
 import '../platform/screen_events.dart';
 import '../session/focus_session.dart';
 import '../session/pomodoro.dart';
@@ -13,6 +15,7 @@ import 'app_theme.dart';
 import 'goal_picker.dart';
 import 'log_tile.dart';
 import 'memo_sheet.dart';
+import 'mission_page.dart';
 import 'reason_sheet.dart';
 import 'session_summary_dialog.dart';
 import 'settings_page.dart';
@@ -24,7 +27,12 @@ class FocusTimerPage extends StatefulWidget {
     this.session,
     this.store,
     this.screenEvents,
+    this.nudge,
   });
+
+  /// 이탈이 길어질 때 질문 알림을 보내는 규칙. 없으면 알림을 보내지 않는다(테스트용).
+  /// 앱에서는 `main.dart`가 넣어 준다.
+  final NudgeScheduler? nudge;
 
   /// 테스트에서 가짜 시계를 쓰는 세션을 넣기 위한 주입 지점.
   final FocusSession? session;
@@ -45,7 +53,9 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   late final FocusSession _session = widget.session ?? FocusSession();
   Timer? _refresh;
   StreamSubscription<ScreenEvent>? _screenSub;
+  final TextEditingController _goalText = TextEditingController();
   bool _sheetOpen = false;
+  bool _missionOpen = false;
   bool _goalAnnounced = false;
   int? _appliedDefaultGoal;
 
@@ -57,16 +67,35 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     WidgetsBinding.instance.addObserver(this);
     _applySettings(firstTime: true);
     _restoreActive();
+    _goalText.text = _session.goalText ?? '';
     _session.addListener(_onSessionChanged);
     _store?.addListener(_onStoreChanged);
     _screenSub = widget.screenEvents?.listen(_onScreenEvent);
+    // 알림 규칙이 3분에 미션을 시작할 때 세션이 미션을 기다리는 상태가 되게 한다.
+    widget.nudge?.onMission = _session.beginMission;
+    // 앱을 열자마자 이어진 세션이 있으면 공부 중 알림도 다시 띄운다.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncNudge());
+  }
+
+  /// 세션과 설정에 맞춰 공부 중 알림과 질문 알림을 맞춘다.
+  void _syncNudge() {
+    widget.nudge?.sync(
+      session: _session,
+      level: _store?.settings.nudgeLevel ?? NudgeLevel.off,
+    );
+  }
+
+  /// 세션이 바뀐 뒤 해야 할 일: 진행 중 세션 저장, 알림 맞추기.
+  void _afterSessionChange() {
+    _saveActive();
+    _syncNudge();
   }
 
   /// 화면이 꺼지고 켜지는 신호를 세션에 알린다. 화면 꺼짐은 이탈이 아니다.
   void _onScreenEvent(ScreenEvent event) {
     _session.onScreen(event);
     // 이탈 후보를 버리기만 한 경우에는 세션이 알림을 보내지 않으므로 직접 저장한다.
-    _saveActive();
+    _afterSessionChange();
   }
 
   /// 앱이 꺼진 채 남은 진행 중 세션이 있으면 이어 가거나, 너무 오래됐으면 끝낸다.
@@ -112,6 +141,9 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _screenSub?.cancel();
+    _goalText.dispose();
+    widget.nudge?.onMission = null;
+    widget.nudge?.dispose();
     _session.removeListener(_onSessionChanged);
     _store?.removeListener(_onStoreChanged);
     _refresh?.cancel();
@@ -124,7 +156,8 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     _session.onLifecycle(state);
     // 화면 밖으로 나가는 순간(paused)에는 세션이 알림을 보내지 않으므로 직접 저장한다.
     // 앱이 꺼지기 직전이 바로 이때라서, 떠난 시각을 여기서 남겨 둔다.
-    _saveActive();
+    // 질문 알림도 이때 예약한다.
+    _afterSessionChange();
     if (state == AppLifecycleState.resumed && mounted) {
       // 화면 밖에 있던 동안 지나간 포모도로·휴식 시간을 돌아오자마자 처리한다.
       _handleTick();
@@ -135,14 +168,38 @@ class _FocusTimerPageState extends State<FocusTimerPage>
 
   void _onSessionChanged() {
     if (!mounted) return;
-    _saveActive();
+    _afterSessionChange();
     setState(() {});
+    if (_session.missionPending && !_missionOpen && !_sheetOpen) _openMission();
     if (_session.awaitingReason != null && !_sheetOpen) _askReason();
+  }
+
+  /// 복귀 미션 화면을 띄운다. 이번에 할 일을 따라 쓰거나 건너뛰면 이탈이 그 순간에 끝난다.
+  ///
+  /// 앱이 아직 화면 밖에 있어도 미리 띄워 두면, 앱이 앞으로 왔을 때(스스로 오든 사용자가
+  /// 돌아오든) 바로 이 화면이 보인다.
+  Future<void> _openMission() async {
+    final goal = _session.goalText;
+    if (goal == null) return;
+    _missionOpen = true;
+    try {
+      final result = await Navigator.of(context).push<MissionResult>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => MissionPage(goalText: goal),
+        ),
+      );
+      // 이탈을 닫으면 사유를 묻는 시트가 이어서 뜬다.
+      _session.finishMission(done: result == MissionResult.done);
+    } finally {
+      _missionOpen = false;
+    }
   }
 
   void _onStoreChanged() {
     if (!mounted) return;
     _applySettings();
+    _syncNudge();
     setState(() {});
   }
 
@@ -244,6 +301,7 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   }
 
   void _start() {
+    FocusScope.of(context).unfocus();
     _goalAnnounced = false;
     if (!_session.start()) return;
     _startRefresh();
@@ -356,6 +414,8 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     } finally {
       _sheetOpen = false;
     }
+    // 시트가 열린 사이 미션이 시작됐다면 이제 띄운다.
+    if (mounted && _session.missionPending && !_missionOpen) _openMission();
   }
 
   Future<void> _editReason(DistractionLog log) async {
@@ -476,6 +536,16 @@ class _FocusTimerPageState extends State<FocusTimerPage>
                             onAdd: _addSubject,
                           ),
                         ],
+                        // 시작 전에는 적을 수 있고, 진행 중에는 적어 둔 것만 보여 준다.
+                        if (!running ||
+                            (_session.goalText ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          _GoalTextField(
+                            controller: _goalText,
+                            enabled: !running,
+                            onChanged: _session.setGoalText,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -579,6 +649,37 @@ class _FocusTimerPageState extends State<FocusTimerPage>
             '${(_session.progress! * 100).floor()}%',
       SessionState.ended => '종료됨',
     };
+  }
+}
+
+/// 공부를 시작하기 전에 "이번에 할 일"을 한 줄 적는 칸. 비워 두고 시작해도 된다.
+class _GoalTextField extends StatelessWidget {
+  const _GoalTextField({
+    required this.controller,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      maxLength: 60,
+      maxLines: 1,
+      textInputAction: TextInputAction.done,
+      onChanged: onChanged,
+      decoration: const InputDecoration(
+        labelText: '이번에 할 일 (비워도 돼요)',
+        hintText: '예: 수학 3단원 문제 풀기',
+        prefixIcon: Icon(Icons.flag_outlined),
+        counterText: '',
+      ),
+    );
   }
 }
 

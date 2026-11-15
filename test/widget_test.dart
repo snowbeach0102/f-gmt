@@ -7,6 +7,10 @@ import 'package:f_gmt_main/ui/focus_timer_page.dart';
 Finder _dialogButton(String label) =>
     find.descendant(of: find.byType(AlertDialog), matching: find.text(label));
 
+/// 대화창 안의 입력칸만 찾는다. 타이머 화면에도 "이번에 할 일" 입력칸이 있어서 구분이 필요하다.
+Finder get _dialogField =>
+    find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+
 Future<void> _endSession(WidgetTester tester) async {
   await tester.tap(find.widgetWithText(OutlinedButton, '종료'));
   await tester.pumpAndSettle();
@@ -241,13 +245,13 @@ void main() {
 
     await tester.tap(find.text('직접 입력'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '0');
+    await tester.enterText(_dialogField, '0');
     await tester.tap(find.text('확인'));
     await tester.pump();
     expect(find.text('1~600분 사이로 입력해 주세요'), findsOneWidget);
     expect(session.goal, isNull);
 
-    await tester.enterText(find.byType(TextField), '30');
+    await tester.enterText(_dialogField, '30');
     await tester.tap(find.text('확인'));
     await tester.pumpAndSettle();
     expect(session.goal, const Duration(minutes: 30));

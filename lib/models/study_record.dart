@@ -13,6 +13,7 @@ class StudyRecord {
     this.breaks = const [],
     this.subjectId,
     this.subjectName,
+    this.goalText,
   });
 
   final String id;
@@ -25,6 +26,9 @@ class StudyRecord {
   /// 고른 과목. 과목이 지워져도 기록에 이름이 남도록 이름도 함께 저장한다.
   final String? subjectId;
   final String? subjectName;
+
+  /// 시작할 때 적은 "이번에 할 일" 한 줄. 비워 두고 시작했으면 null.
+  final String? goalText;
 
   Duration get elapsed {
     final span = endedAt.difference(startedAt);
@@ -58,6 +62,7 @@ class StudyRecord {
     'breaks': [for (final span in breaks) span.toJson()],
     'subjectId': subjectId,
     'subjectName': subjectName,
+    'goalText': goalText,
   };
 
   factory StudyRecord.fromJson(Map<String, dynamic> json) {
@@ -77,6 +82,7 @@ class StudyRecord {
       ],
       subjectId: json['subjectId'] as String?,
       subjectName: json['subjectName'] as String?,
+      goalText: json['goalText'] as String?,
     );
   }
 }

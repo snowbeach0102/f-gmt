@@ -58,6 +58,10 @@ class FocusSession extends ChangeNotifier {
 
   /// 열려 있는 이탈 후보가 "잠금을 푼 뒤에도 앱으로 돌아오지 않아서" 생긴 것인지.
   bool _openFromUnlock = false;
+
+  /// 복귀 미션을 기다리는 중. 이 동안에는 앱이 앞으로 돌아와도(앱이 스스로 끌어온 경우 포함)
+  /// 이탈을 닫지 않고, 사용자가 미션을 마치거나 건너뛴 순간에 닫는다.
+  bool _missionHold = false;
   DistractionLog? _awaitingReason;
   final List<DistractionLog> _logs = [];
 
@@ -80,6 +84,10 @@ class FocusSession extends ChangeNotifier {
   String? _runSubjectId;
   String? _runSubjectName;
 
+  /// 공부 시작 전에 적는 "이번에 할 일" 한 줄. 비워도 시작할 수 있다. 진행 중에는 바꾸지 못한다.
+  String? _goalText;
+  String? _runGoalText;
+
   /// 포모도로 계획과 수동 휴식의 최대 시간. 진행 중에는 바꾸지 못한다.
   PomodoroPlan? _pomodoro;
   Duration? _maxBreak;
@@ -92,6 +100,16 @@ class FocusSession extends ChangeNotifier {
   Duration _cycleBase = Duration.zero;
 
   String? get id => _id;
+
+  /// 이번에 할 일 한 줄. 진행 중이거나 끝난 세션에서는 시작할 때의 값이다. 없으면 null.
+  String? get goalText => _state == SessionState.idle ? _goalText : _runGoalText;
+
+  /// 지금 앱을 떠나 있다면 떠난 시각. 앱 안에 있거나 이탈 중이 아니면 null.
+  DateTime? get awaySince => _openLog?.leftAt;
+
+  /// 복귀 미션을 해야 하는 상태인지. 화면이 이걸 보고 미션 화면을 띄운다.
+  bool get missionPending => _missionHold && isRunning && _openLog != null;
+
   String? get subjectId => _subjectId;
   String? get subjectName => _subjectName;
   PomodoroPlan? get pomodoro => _pomodoro;
@@ -184,6 +202,15 @@ class FocusSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 공부 시작 전에 "이번에 할 일" 한 줄을 적는다. 공백뿐이면 없는 것으로 본다.
+  /// 진행 중에는 바꾸지 못한다.
+  void setGoalText(String? text) {
+    if (isRunning) return;
+    final trimmed = text?.trim();
+    _goalText = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    notifyListeners();
+  }
+
   /// 공부 시작 전에 과목을 고른다. 진행 중에는 바꾸지 못한다.
   void setSubject(String? id, String? name) {
     if (isRunning) return;
@@ -226,6 +253,7 @@ class FocusSession extends ChangeNotifier {
       breaks: List.of(_breaks),
       subjectId: _runSubjectId,
       subjectName: _runSubjectName,
+      goalText: _runGoalText,
     );
   }
 
@@ -244,6 +272,7 @@ class FocusSession extends ChangeNotifier {
       'goalSeconds': _runGoal?.inSeconds,
       'subjectId': _runSubjectId,
       'subjectName': _runSubjectName,
+      'goalText': _runGoalText,
       'pomodoroFocusSeconds': _pomodoro?.focus.inSeconds,
       'pomodoroRestSeconds': _pomodoro?.rest.inSeconds,
       'maxBreakSeconds': _maxBreak?.inSeconds,
@@ -317,6 +346,8 @@ class FocusSession extends ChangeNotifier {
     _runSubjectName = json['subjectName'] as String?;
     _subjectId = _runSubjectId;
     _subjectName = _runSubjectName;
+    _runGoalText = json['goalText'] as String?;
+    _goalText = _runGoalText;
     _pomodoro = pomodoro;
     _maxBreak = maxBreak;
     _logs
@@ -334,6 +365,7 @@ class FocusSession extends ChangeNotifier {
     _inactiveAt = null;
     _openLog = null;
     _openFromUnlock = false;
+    _missionHold = false;
     _locked = false;
     _awaitingReason = null;
 
@@ -422,10 +454,12 @@ class FocusSession extends ChangeNotifier {
     _runGoal = _goal;
     _runSubjectId = _subjectId;
     _runSubjectName = _subjectName;
+    _runGoalText = _goalText;
     _endedAt = null;
     _inactiveAt = null;
     _openLog = null;
     _openFromUnlock = false;
+    _missionHold = false;
     _locked = false;
     _awaitingReason = null;
     _logs.clear();
@@ -446,6 +480,7 @@ class FocusSession extends ChangeNotifier {
     _endedAt = now;
     _inactiveAt = null;
     _openLog = null;
+    _missionHold = false;
     _awaitingReason = null;
     notifyListeners();
   }
@@ -508,6 +543,12 @@ class FocusSession extends ChangeNotifier {
         _inactiveAt = null;
         final log = _openLog;
         if (log == null) return;
+        // 복귀 미션을 기다리는 중이면 이탈을 닫지 않는다. 앱이 스스로 앞으로 온 것이어서
+        // 사용자가 돌아온 것이 아니기 때문이다. 미션을 마치거나 건너뛸 때 닫는다.
+        if (_missionHold) {
+          notifyListeners();
+          return;
+        }
         // 잠금을 푼 직후 바로 앱으로 돌아온 것은 이탈이 아니다(신호 순서가 뒤바뀐 경우).
         if (_openFromUnlock && now.difference(log.leftAt) < unlockGrace) {
           _openLog = null;
@@ -525,6 +566,35 @@ class FocusSession extends ChangeNotifier {
     }
   }
 
+  /// 복귀 미션을 시작한다. 지금 앱을 떠나 있을 때만 의미가 있고, 아니면 false 를 돌려준다.
+  ///
+  /// 이 뒤로는 앱이 앞으로 돌아와도 이탈이 닫히지 않고 [missionPending] 이 true 가 된다.
+  /// 사용자가 미션을 마치거나 건너뛰면 [finishMission] 으로 닫는다.
+  bool beginMission() {
+    if (!isRunning || isOnBreak || _openLog == null || _missionHold) {
+      return false;
+    }
+    _missionHold = true;
+    notifyListeners();
+    return true;
+  }
+
+  /// 복귀 미션을 끝낸다. 이탈을 지금 닫고(= 사용자가 돌아온 순간) 사유를 묻는 단계로 넘긴다.
+  ///
+  /// [done] 이 true 면 미션을 마친 것이고 false 면 건너뛴 것이다. 건너뛰어도 이탈은 닫힌다.
+  void finishMission({required bool done}) {
+    final log = _openLog;
+    if (!_missionHold || log == null) return;
+    log.returnedAt = _now();
+    log.missionDone = done;
+    _logs.add(log);
+    _openLog = null;
+    _openFromUnlock = false;
+    _missionHold = false;
+    _awaitingReason = log;
+    notifyListeners();
+  }
+
   /// 화면이 꺼지고 켜지고 잠금이 풀리는 신호를 받아, 화면 꺼짐을 이탈에서 뺀다.
   ///
   /// - 앱을 보다가 화면이 꺼지면 앱이 `paused` 로 가도 이탈이 아니다.
@@ -538,6 +608,8 @@ class FocusSession extends ChangeNotifier {
     switch (event) {
       case ScreenEvent.off:
         _locked = true;
+        // 화면이 꺼지면 미션을 기다릴 수 없다. 아래에서 이탈을 꺼진 시각에 닫는다.
+        _missionHold = false;
         if (!isRunning || isOnBreak) return;
         _inactiveAt = null;
         final log = _openLog;

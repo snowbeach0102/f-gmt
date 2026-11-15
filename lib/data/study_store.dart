@@ -188,6 +188,7 @@ class StudyStore extends ChangeNotifier {
       breaks: old.breaks,
       subjectId: old.subjectId,
       subjectName: old.subjectName,
+      goalText: old.goalText,
     );
     _records = next;
     _changed();
@@ -208,6 +209,7 @@ class StudyStore extends ChangeNotifier {
       breaks: old.breaks,
       subjectId: subject?.id,
       subjectName: subject?.name,
+      goalText: old.goalText,
     );
     _records = next;
     _changed();

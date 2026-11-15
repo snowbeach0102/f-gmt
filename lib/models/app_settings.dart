@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart' show ThemeMode;
 
+import 'nudge_level.dart';
+
 /// 사용자가 설정 화면에서 바꾸는 값.
 class AppSettings {
   const AppSettings({
@@ -10,6 +12,7 @@ class AppSettings {
     this.pomodoroRestMinutes = 5,
     this.themeMode = ThemeMode.system,
     this.lastSubjectId,
+    this.nudgeLevel = NudgeLevel.defaultLevel,
   });
 
   /// 앱을 열 때 미리 고르는 목표 시간(분). null 이면 목표 없음.
@@ -28,6 +31,9 @@ class AppSettings {
   /// 마지막으로 쓴 과목. 다음에 앱을 열 때 미리 고른다.
   final String? lastSubjectId;
 
+  /// 이탈이 길어질 때 알려 주는 정도.
+  final NudgeLevel nudgeLevel;
+
   AppSettings copyWith({
     int? defaultGoalMinutes,
     bool clearDefaultGoal = false,
@@ -39,6 +45,7 @@ class AppSettings {
     ThemeMode? themeMode,
     String? lastSubjectId,
     bool clearLastSubject = false,
+    NudgeLevel? nudgeLevel,
   }) {
     return AppSettings(
       defaultGoalMinutes: clearDefaultGoal
@@ -54,6 +61,7 @@ class AppSettings {
       lastSubjectId: clearLastSubject
           ? null
           : (lastSubjectId ?? this.lastSubjectId),
+      nudgeLevel: nudgeLevel ?? this.nudgeLevel,
     );
   }
 
@@ -65,6 +73,7 @@ class AppSettings {
     'pomodoroRestMinutes': pomodoroRestMinutes,
     'themeMode': themeMode.name,
     'lastSubjectId': lastSubjectId,
+    'nudgeLevel': nudgeLevel.code,
   };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -80,6 +89,7 @@ class AppSettings {
         orElse: () => ThemeMode.system,
       ),
       lastSubjectId: json['lastSubjectId'] as String?,
+      nudgeLevel: NudgeLevel.fromCode(json['nudgeLevel'] as String?),
     );
   }
 }

@@ -8,6 +8,9 @@ class DistractionLog {
   DateTime? returnedAt;
   DistractionReason reason = DistractionReason.unselected;
 
+  /// 복귀 미션(이번에 할 일 따라 쓰기)을 마치고 돌아왔는지. 건너뛰었거나 미션이 없었으면 false.
+  bool missionDone = false;
+
   /// 복귀 시각(resumed) 기준 이탈 시간. 복귀 전에는 null.
   Duration? get duration => returnedAt?.difference(leftAt);
 
@@ -15,6 +18,7 @@ class DistractionLog {
     'leftAt': leftAt.toIso8601String(),
     'returnedAt': returnedAt?.toIso8601String(),
     'reason': reason.code,
+    'missionDone': missionDone,
   };
 
   factory DistractionLog.fromJson(Map<String, dynamic> json) {
@@ -22,6 +26,8 @@ class DistractionLog {
     return DistractionLog(
       leftAt: DateTime.parse(json['leftAt'] as String),
       returnedAt: returned == null ? null : DateTime.parse(returned),
-    )..reason = DistractionReason.fromCode(json['reason'] as String?);
+    )
+      ..reason = DistractionReason.fromCode(json['reason'] as String?)
+      ..missionDone = json['missionDone'] as bool? ?? false;
   }
 }

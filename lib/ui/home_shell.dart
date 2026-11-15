@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/study_store.dart';
+import '../nudge/nudge_scheduler.dart';
 import '../platform/screen_events.dart';
 import '../session/focus_session.dart';
 import 'app_theme.dart';
@@ -19,9 +20,13 @@ class HomeShell extends StatefulWidget {
     this.session,
     this.now,
     this.screenEvents,
+    this.nudge,
   });
 
   final StudyStore store;
+
+  /// 이탈이 길어질 때 질문 알림을 보내는 규칙. 앱 시작 때(`main.dart`) 넣고, 테스트에서는 생략한다.
+  final NudgeScheduler? nudge;
 
   /// 화면 꺼짐·켜짐·잠금 해제 신호. 앱 시작 때(`main.dart`) 넣고, 테스트에서는 생략한다.
   final Stream<ScreenEvent>? screenEvents;
@@ -60,6 +65,7 @@ class _HomeShellState extends State<HomeShell> {
                     store: widget.store,
                     session: widget.session,
                     screenEvents: widget.screenEvents,
+                    nudge: widget.nudge,
                   ),
                   RecordsPage(store: widget.store, now: widget.now),
                   StatsPage(store: widget.store, now: widget.now),

@@ -10,6 +10,7 @@ import 'package:f_gmt_main/platform/screen_events.dart';
 import 'package:f_gmt_main/session/focus_session.dart';
 import 'package:f_gmt_main/ui/app_theme.dart';
 import 'package:f_gmt_main/ui/home_shell.dart';
+import 'package:f_gmt_main/ui/mission_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,6 +20,10 @@ Finder _tab(String label) =>
 
 Finder _dialogText(String label) =>
     find.descendant(of: find.byType(AlertDialog), matching: find.text(label));
+
+/// 대화창 안의 입력칸만 찾는다. 타이머 화면에도 "이번에 할 일" 입력칸이 있어서 구분이 필요하다.
+Finder get _dialogField =>
+    find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
 
 StudyRecord _record(
   String id,
@@ -149,6 +154,122 @@ void main() {
     expect(session.logs[0].reason, DistractionReason.shortForm);
     expect(session.logs[1].reason, DistractionReason.unselected);
     expect(session.awaitingReason, isNull);
+  });
+
+  group('복귀 미션 (화면)', () {
+    const goal = '수학 3단원 풀기';
+    const sheetTitle = '방금 이탈은 어떤 이유였나요?';
+
+    Finder missionField() => find.descendant(
+      of: find.byType(MissionPage),
+      matching: find.byType(TextField),
+    );
+
+    /// 이번에 할 일을 적고 시작해서, 앱을 떠난 지 3분이 되어 미션이 시작된 상태까지 간다.
+    Future<void> startMission(WidgetTester tester) async {
+      session.setGoalText(goal);
+      await pumpShell(tester);
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+
+      session.onLifecycle(AppLifecycleState.inactive);
+      session.onLifecycle(AppLifecycleState.paused);
+      clock = clock.add(const Duration(minutes: 3));
+      expect(session.beginMission(), isTrue);
+      await tester.pump();
+
+      // 앱이 스스로 앞으로 돌아온다.
+      session.onLifecycle(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('문장을 따라 써야 닫히고, 미션을 마친 순간에 이탈이 끝나며 사유를 묻는다', (tester) async {
+      await startMission(tester);
+
+      expect(find.text('잠깐, 돌아올 시간이에요'), findsOneWidget);
+      expect(find.text(goal), findsOneWidget);
+      // 앱이 앞으로 왔어도 이탈은 아직 닫히지 않았고 사유도 묻지 않는다.
+      expect(session.logs, isEmpty);
+      expect(find.text(sheetTitle), findsNothing);
+      final done = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '돌아왔어요'),
+      );
+      expect(done.onPressed, isNull);
+
+      // 띄어쓰기와 대소문자는 무시한다. 아직 덜 썼으면 열리지 않는다.
+      await tester.enterText(missionField(), '수학 3단원');
+      await tester.pump();
+      expect(
+        tester.widget<FilledButton>(find.widgetWithText(FilledButton, '돌아왔어요')).onPressed,
+        isNull,
+      );
+      await tester.enterText(missionField(), ' 수학3단원  풀기 ');
+      await tester.pump();
+
+      clock = clock.add(const Duration(seconds: 20));
+      await tester.tap(find.text('돌아왔어요'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('잠깐, 돌아올 시간이에요'), findsNothing);
+      expect(session.logs.single.duration, const Duration(minutes: 3, seconds: 20));
+      expect(session.logs.single.missionDone, isTrue);
+      expect(find.text(sheetTitle), findsOneWidget);
+
+      await tester.tap(find.text('숏폼·SNS'));
+      await tester.pumpAndSettle();
+      expect(session.logs.single.reason, DistractionReason.shortForm);
+    });
+
+    testWidgets('건너뛰기는 10초 뒤에 나타나고, 건너뛰면 미션은 안 한 것으로 남는다', (tester) async {
+      await startMission(tester);
+
+      expect(find.text('지금은 건너뛸게요'), findsNothing);
+      await tester.pump(const Duration(seconds: 9));
+      expect(find.text('지금은 건너뛸게요'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('지금은 건너뛸게요'), findsOneWidget);
+
+      await tester.tap(find.text('지금은 건너뛸게요'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('잠깐, 돌아올 시간이에요'), findsNothing);
+      expect(session.logs.single.missionDone, isFalse);
+      expect(find.text(sheetTitle), findsOneWidget);
+    });
+
+    testWidgets('뒤로 가기로는 미션 화면이 닫히지 않는다', (tester) async {
+      await startMission(tester);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('잠깐, 돌아올 시간이에요'), findsOneWidget);
+      expect(session.logs, isEmpty);
+    });
+
+    testWidgets('앱이 화면 밖에 있을 때 미션이 시작돼도, 사용자가 돌아오면 미션 화면이 보인다', (tester) async {
+      session.setGoalText(goal);
+      await pumpShell(tester);
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+      session.onLifecycle(AppLifecycleState.paused);
+      clock = clock.add(const Duration(minutes: 3));
+      session.beginMission();
+      await tester.pump();
+
+      // 5분 뒤에 사용자가 직접 돌아온다.
+      clock = clock.add(const Duration(minutes: 5));
+      session.onLifecycle(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('잠깐, 돌아올 시간이에요'), findsOneWidget);
+      await tester.enterText(missionField(), goal);
+      await tester.pump();
+      await tester.tap(find.text('돌아왔어요'));
+      await tester.pumpAndSettle();
+
+      expect(session.logs.single.duration, const Duration(minutes: 8));
+    });
   });
 
   group('화면 꺼짐 (화면)', () {
@@ -432,7 +553,7 @@ void main() {
 
       await tester.tap(find.text('과목 추가'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '수학');
+      await tester.enterText(_dialogField, '수학');
       await tester.tap(_dialogText('확인'));
       await tester.pumpAndSettle();
 
@@ -457,7 +578,7 @@ void main() {
       await pumpShell(tester);
       await tester.tap(find.text('과목 추가'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), ' 영어 ');
+      await tester.enterText(_dialogField, ' 영어 ');
       await tester.tap(_dialogText('확인'));
       await tester.pumpAndSettle();
 
