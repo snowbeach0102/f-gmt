@@ -22,8 +22,12 @@ class StudyStore extends ChangeNotifier {
   static const _subjectsKey = 'subjects_v1';
   static const _memosKey = 'memos_v1';
   static const _settingsKey = 'settings_v1';
+  static const _activeKey = 'active_session_v1';
 
   final SharedPreferences? _prefs;
+
+  /// 지금 진행 중인 세션의 스냅샷. 앱이 꺼졌다 켜져도 이어 가려고 따로 둔다.
+  Map<String, dynamic>? _active;
   List<StudyRecord> _records = [];
   List<Subject> _subjects = [];
   List<StudyMemo> _memos = [];
@@ -42,7 +46,44 @@ class StudyStore extends ChangeNotifier {
   /// 지금까지 요청한 저장이 모두 끝나면 완료되는 Future.
   Future<void> get saved => _lastWrite;
 
+  /// 앱이 꺼질 때 진행 중이던 세션의 스냅샷. 없으면 null.
+  Map<String, dynamic>? get activeSession => _active;
+
+  /// 진행 중인 세션을 저장한다. 화면 전체를 다시 그리게 하지 않으려고 알림은 보내지 않는다.
+  void saveActiveSession(Map<String, dynamic> snapshot) {
+    _active = snapshot;
+    _writeActive();
+  }
+
+  /// 세션이 끝났거나 복구할 수 없을 때 스냅샷을 지운다.
+  void clearActiveSession() {
+    if (_active == null) return;
+    _active = null;
+    _writeActive();
+  }
+
+  void _writeActive() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final snapshot = _active;
+    _lastWrite = _lastWrite.catchError((_) {}).then((_) async {
+      if (snapshot == null) {
+        await prefs.remove(_activeKey);
+      } else {
+        await prefs.setString(_activeKey, jsonEncode(snapshot));
+      }
+    });
+  }
+
   void _load(SharedPreferences prefs) {
+    final rawActive = prefs.getString(_activeKey);
+    if (rawActive != null) {
+      try {
+        _active = jsonDecode(rawActive) as Map<String, dynamic>;
+      } catch (_) {
+        _active = null;
+      }
+    }
     _records = _decodeList(prefs.getString(_recordsKey), StudyRecord.fromJson)
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     _subjects = _decodeList(prefs.getString(_subjectsKey), Subject.fromJson);

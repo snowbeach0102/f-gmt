@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:f_gmt_main/core/logical_day.dart';
@@ -196,6 +198,114 @@ void main() {
       advance(const Duration(seconds: 15));
       session.onLifecycle(AppLifecycleState.resumed);
       expect(session.totalAway, const Duration(seconds: 45));
+    });
+  });
+
+  group('진행 중 세션 저장·복구', () {
+    /// 저장소에 글자로 들어갔다 나오는 것까지 거친 스냅샷.
+    Map<String, dynamic> saved(FocusSession s) =>
+        jsonDecode(jsonEncode(s.toSnapshot())) as Map<String, dynamic>;
+
+    FocusSession reopened() => FocusSession(now: () => clock);
+
+    test('진행 중이 아니면 스냅샷이 없다', () {
+      expect(session.toSnapshot(), isNull);
+      session.start();
+      expect(session.toSnapshot(), isNotNull);
+      session.end();
+      expect(session.toSnapshot(), isNull);
+    });
+
+    test('복구하면 시작 시각과 목표·이탈 기록이 이어지고 경과 시간이 계속 흐른다', () {
+      session.setGoal(const Duration(minutes: 25));
+      session.start();
+      advance(const Duration(minutes: 10));
+      session.onLifecycle(AppLifecycleState.paused);
+      advance(const Duration(seconds: 30));
+      session.onLifecycle(AppLifecycleState.resumed);
+      session.setReason(DistractionReason.shortForm);
+      final snapshot = saved(session);
+
+      advance(const Duration(minutes: 5));
+      final restored = reopened();
+      expect(restored.restore(snapshot), RestoreOutcome.resumed);
+
+      expect(restored.isRunning, isTrue);
+      expect(restored.id, session.id);
+      expect(restored.goal, const Duration(minutes: 25));
+      expect(restored.logs, hasLength(1));
+      expect(restored.logs.single.reason, DistractionReason.shortForm);
+      expect(restored.elapsed, const Duration(minutes: 15, seconds: 30));
+      expect(restored.awaitingReason, isNull);
+    });
+
+    test('이탈 중에 앱이 꺼졌다면 꺼져 있던 시간이 이탈로 기록되고 사유를 기다린다', () {
+      session.start();
+      advance(const Duration(minutes: 3));
+      session.onLifecycle(AppLifecycleState.paused);
+      final snapshot = saved(session);
+
+      advance(const Duration(minutes: 20));
+      final restored = reopened();
+      expect(restored.restore(snapshot), RestoreOutcome.resumed);
+
+      expect(restored.logs, hasLength(1));
+      expect(restored.logs.single.duration, const Duration(minutes: 20));
+      expect(restored.logs.single.reason, DistractionReason.unselected);
+      expect(restored.awaitingReason, same(restored.logs.single));
+    });
+
+    test('휴식 중에 앱이 꺼졌다면 이탈을 만들지 않고 휴식이 이어진다', () {
+      session.start();
+      advance(const Duration(minutes: 3));
+      session.startBreak();
+      final snapshot = saved(session);
+
+      advance(const Duration(minutes: 2));
+      final restored = reopened();
+      expect(restored.restore(snapshot), RestoreOutcome.resumed);
+
+      expect(restored.isOnBreak, isTrue);
+      expect(restored.logs, isEmpty);
+      expect(restored.currentBreak, const Duration(minutes: 2));
+    });
+
+    test('3시간이 넘게 지났으면 마지막 저장 시각에 끝난 세션이 되고 돌아오지 못한 이탈은 버린다', () {
+      session.start();
+      advance(const Duration(minutes: 40));
+      session.onLifecycle(AppLifecycleState.paused);
+      final snapshot = saved(session);
+      final savedAt = clock;
+
+      advance(const Duration(hours: 5));
+      final restored = reopened();
+      expect(restored.restore(snapshot), RestoreOutcome.autoEnded);
+
+      expect(restored.state, SessionState.ended);
+      expect(restored.logs, isEmpty);
+      expect(restored.awaitingReason, isNull);
+      final record = restored.toRecord()!;
+      expect(record.endedAt, savedAt);
+      expect(record.elapsed, const Duration(minutes: 40));
+    });
+
+    test('정확히 3시간이면 아직 이어 간다', () {
+      session.start();
+      final snapshot = saved(session);
+      advance(const Duration(hours: 3));
+      expect(reopened().restore(snapshot), RestoreOutcome.resumed);
+    });
+
+    test('읽을 수 없는 스냅샷이면 세션을 건드리지 않는다', () {
+      final restored = reopened();
+      expect(restored.restore({'id': 7}), RestoreOutcome.none);
+      expect(restored.state, SessionState.idle);
+    });
+
+    test('이미 진행 중인 세션에는 복구하지 않는다', () {
+      session.start();
+      final snapshot = saved(session);
+      expect(session.restore(snapshot), RestoreOutcome.none);
     });
   });
 

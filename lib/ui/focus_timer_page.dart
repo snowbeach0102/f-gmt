@@ -45,8 +45,48 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _applySettings(firstTime: true);
+    _restoreActive();
     _session.addListener(_onSessionChanged);
     _store?.addListener(_onStoreChanged);
+  }
+
+  /// 앱이 꺼진 채 남은 진행 중 세션이 있으면 이어 가거나, 너무 오래됐으면 끝낸다.
+  void _restoreActive() {
+    final store = _store;
+    final snapshot = store?.activeSession;
+    if (store == null || snapshot == null) return;
+    switch (_session.restore(snapshot)) {
+      case RestoreOutcome.resumed:
+        _goalAnnounced = _session.goalReached;
+        _startRefresh();
+        // 화면이 그려진 뒤에 안내하고, 꺼져 있던 시간의 이탈 사유를 묻는다.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _toast('꺼져 있던 앱을 다시 열어 진행 중이던 세션을 이어서 보여 드려요.');
+          if (_session.awaitingReason != null && !_sheetOpen) _askReason();
+        });
+      case RestoreOutcome.autoEnded:
+        final record = _session.toRecord();
+        if (record != null) store.upsertRecord(record);
+        store.clearActiveSession();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _toast('오래 전에 꺼진 세션이라 마지막으로 저장된 시각에 끝냈어요. 기록 탭에서 볼 수 있어요.');
+        });
+      case RestoreOutcome.none:
+        store.clearActiveSession();
+    }
+  }
+
+  /// 진행 중인 세션을 기기에 저장한다. 끝났거나 시작 전이면 저장된 것을 지운다.
+  void _saveActive() {
+    final store = _store;
+    if (store == null) return;
+    final snapshot = _session.toSnapshot();
+    if (snapshot != null) {
+      store.saveActiveSession(snapshot);
+    } else {
+      store.clearActiveSession();
+    }
   }
 
   @override
@@ -62,6 +102,9 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _session.onLifecycle(state);
+    // 화면 밖으로 나가는 순간(paused)에는 세션이 알림을 보내지 않으므로 직접 저장한다.
+    // 앱이 꺼지기 직전이 바로 이때라서, 떠난 시각을 여기서 남겨 둔다.
+    _saveActive();
     if (state == AppLifecycleState.resumed && mounted) {
       // 화면 밖에 있던 동안 지나간 포모도로·휴식 시간을 돌아오자마자 처리한다.
       _handleTick();
@@ -72,6 +115,7 @@ class _FocusTimerPageState extends State<FocusTimerPage>
 
   void _onSessionChanged() {
     if (!mounted) return;
+    _saveActive();
     setState(() {});
     if (_session.awaitingReason != null && !_sheetOpen) _askReason();
   }

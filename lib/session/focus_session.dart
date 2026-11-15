@@ -11,6 +11,21 @@ typedef Now = DateTime Function();
 
 enum SessionState { idle, running, ended }
 
+/// 저장해 둔 진행 중 세션을 되살린 결과.
+enum RestoreOutcome {
+  /// 되살릴 것이 없거나 저장된 내용을 읽을 수 없었다.
+  none,
+
+  /// 진행 중인 세션으로 이어 갔다.
+  resumed,
+
+  /// 너무 오래돼서, 마지막으로 저장된 시각에 끝난 것으로 처리했다.
+  autoEnded,
+}
+
+/// 앱이 꺼진 뒤 이 시간보다 오래 지났으면 세션을 이어 가지 않고 끝낸다.
+const Duration staleSessionAge = Duration(hours: 3);
+
 /// 집중 세션 하나의 상태.
 ///
 /// 경과 시간은 틱을 세지 않고 `시작 시각`과 `현재 시각`의 차이로 계산한다.
@@ -196,6 +211,134 @@ class FocusSession extends ChangeNotifier {
       subjectName: _runSubjectName,
     );
   }
+
+  /// 진행 중인 세션을 앱이 꺼진 뒤에도 되살릴 수 있게 글자로 옮긴다. 진행 중이 아니면 null.
+  ///
+  /// 경과 시간은 시작 시각에서 계산하므로 따로 저장하지 않는다.
+  /// 이탈 중에 앱이 꺼져도 되도록, 아직 돌아오지 않은 이탈의 떠난 시각도 담는다.
+  Map<String, dynamic>? toSnapshot() {
+    final id = _id;
+    final start = _startedAt;
+    if (!isRunning || id == null || start == null) return null;
+    return {
+      'id': id,
+      'startedAt': start.toIso8601String(),
+      'savedAt': _now().toIso8601String(),
+      'goalSeconds': _runGoal?.inSeconds,
+      'subjectId': _runSubjectId,
+      'subjectName': _runSubjectName,
+      'pomodoroFocusSeconds': _pomodoro?.focus.inSeconds,
+      'pomodoroRestSeconds': _pomodoro?.rest.inSeconds,
+      'maxBreakSeconds': _maxBreak?.inSeconds,
+      'logs': [for (final log in _logs) log.toJson()],
+      'openLeftAt': _openLog?.leftAt.toIso8601String(),
+      'breaks': [for (final span in _breaks) span.toJson()],
+      'breakStartedAt': _breakStartedAt?.toIso8601String(),
+      'breakIsAuto': _breakIsAuto,
+      'cycles': _cycles,
+      'cycleBaseMillis': _cycleBase.inMilliseconds,
+    };
+  }
+
+  /// [toSnapshot] 으로 저장한 세션을 되살린다. 이미 진행 중이면 아무것도 하지 않는다.
+  ///
+  /// - 마지막 저장 뒤 [maxAge] 이내면 진행 중인 세션으로 이어 간다. 앱이 꺼져 있던 시간은
+  ///   이탈로 기록하고 사유를 기다린다.
+  /// - 그보다 오래됐으면 마지막 저장 시각에 끝난 것으로 보고 끝난 세션으로 만든다.
+  ///   돌아오지 못한 이탈은 버린다.
+  ///
+  /// 읽을 수 없는 내용이면 세션을 건드리지 않고 [RestoreOutcome.none] 을 돌려준다.
+  RestoreOutcome restore(
+    Map<String, dynamic> json, {
+    Duration maxAge = staleSessionAge,
+  }) {
+    if (isRunning) return RestoreOutcome.none;
+    final String id;
+    final DateTime start;
+    final DateTime savedAt;
+    final List<DistractionLog> logs;
+    final List<BreakSpan> breaks;
+    final DateTime? openLeftAt;
+    final DateTime? breakStartedAt;
+    final Duration? goal;
+    final PomodoroPlan? pomodoro;
+    final Duration? maxBreak;
+    try {
+      id = json['id'] as String;
+      start = DateTime.parse(json['startedAt'] as String);
+      savedAt = DateTime.parse(json['savedAt'] as String);
+      logs = [
+        for (final item in (json['logs'] as List? ?? const []))
+          DistractionLog.fromJson(item as Map<String, dynamic>),
+      ];
+      breaks = [
+        for (final item in (json['breaks'] as List? ?? const []))
+          BreakSpan.fromJson(item as Map<String, dynamic>),
+      ];
+      final left = json['openLeftAt'] as String?;
+      openLeftAt = left == null ? null : DateTime.parse(left);
+      final breakStart = json['breakStartedAt'] as String?;
+      breakStartedAt = breakStart == null ? null : DateTime.parse(breakStart);
+      goal = _secondsOrNull(json['goalSeconds']);
+      maxBreak = _secondsOrNull(json['maxBreakSeconds']);
+      final focus = _secondsOrNull(json['pomodoroFocusSeconds']);
+      final rest = _secondsOrNull(json['pomodoroRestSeconds']);
+      pomodoro = (focus == null || rest == null)
+          ? null
+          : PomodoroPlan(focus: focus, rest: rest);
+    } catch (_) {
+      return RestoreOutcome.none;
+    }
+
+    final now = _now();
+    _id = id;
+    _startedAt = start;
+    _endedAt = null;
+    _goal = goal;
+    _runGoal = goal;
+    _runSubjectId = json['subjectId'] as String?;
+    _runSubjectName = json['subjectName'] as String?;
+    _subjectId = _runSubjectId;
+    _subjectName = _runSubjectName;
+    _pomodoro = pomodoro;
+    _maxBreak = maxBreak;
+    _logs
+      ..clear()
+      ..addAll(logs);
+    _breaks
+      ..clear()
+      ..addAll(breaks);
+    _breakStartedAt = breakStartedAt;
+    _breakIsAuto = json['breakIsAuto'] as bool? ?? false;
+    _cycles = (json['cycles'] as num?)?.toInt() ?? 0;
+    _cycleBase = Duration(
+      milliseconds: (json['cycleBaseMillis'] as num?)?.toInt() ?? 0,
+    );
+    _inactiveAt = null;
+    _openLog = null;
+    _awaitingReason = null;
+
+    if (now.difference(savedAt) > maxAge) {
+      _closeBreak(savedAt);
+      _state = SessionState.ended;
+      _endedAt = savedAt.isBefore(start) ? start : savedAt;
+      notifyListeners();
+      return RestoreOutcome.autoEnded;
+    }
+
+    _state = SessionState.running;
+    // 앱이 꺼져 있던 동안은 이탈이었다. 지금 돌아왔으니 이탈을 닫고 사유를 묻는다.
+    if (openLeftAt != null && !isOnBreak) {
+      final log = DistractionLog(leftAt: openLeftAt)..returnedAt = now;
+      _logs.add(log);
+      _awaitingReason = log;
+    }
+    notifyListeners();
+    return RestoreOutcome.resumed;
+  }
+
+  static Duration? _secondsOrNull(Object? seconds) =>
+      seconds == null ? null : Duration(seconds: (seconds as num).toInt());
 
   /// 시간이 흐르며 세션이 스스로 해야 할 일을 한다. 화면의 갱신 타이머가 부른다.
   ///

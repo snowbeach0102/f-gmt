@@ -142,6 +142,82 @@ void main() {
     expect(session.awaitingReason, isNull);
   });
 
+  group('진행 중 세션 저장·복구 (화면)', () {
+    const sheetTitle = '방금 이탈은 어떤 이유였나요?';
+
+    testWidgets('시작하면 스냅샷이 저장되고 종료하면 지워진다', (tester) async {
+      await pumpShell(tester);
+      expect(store.activeSession, isNull);
+
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+      expect(store.activeSession, isNotNull);
+      expect(store.activeSession!['id'], session.id);
+
+      await endSession(tester);
+      expect(store.activeSession, isNull);
+      expect(store.records, hasLength(1));
+    });
+
+    testWidgets('앱이 화면 밖으로 나가는 순간 떠난 시각이 저장된다', (tester) async {
+      await pumpShell(tester);
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+      expect(store.activeSession!['openLeftAt'], isNull);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(store.activeSession!['openLeftAt'], isNotNull);
+    });
+
+    testWidgets('꺼졌던 앱을 다시 열면 세션이 이어지고 꺼져 있던 시간의 사유를 묻는다', (tester) async {
+      // 이전 실행: 공부 시작 후 앱을 떠난 채로 꺼짐.
+      final before = FocusSession(now: () => clock);
+      before.start();
+      clock = clock.add(const Duration(minutes: 10));
+      before.onLifecycle(AppLifecycleState.paused);
+      store.saveActiveSession(before.toSnapshot()!);
+
+      // 다시 실행: 20분 뒤에 앱을 연다.
+      clock = clock.add(const Duration(minutes: 20));
+      session = FocusSession(now: () => clock);
+      await pumpShell(tester);
+      await tester.pumpAndSettle();
+
+      expect(session.isRunning, isTrue);
+      expect(session.id, before.id);
+      expect(session.logs, hasLength(1));
+      expect(session.logs.single.duration, const Duration(minutes: 20));
+      expect(find.text(sheetTitle), findsOneWidget);
+
+      await tester.tap(find.text('숏폼·SNS'));
+      await tester.pumpAndSettle();
+      expect(session.logs.single.reason, DistractionReason.shortForm);
+      expect(find.text(sheetTitle), findsNothing);
+      expect(session.isRunning, isTrue);
+    });
+
+    testWidgets('3시간이 넘은 세션은 이어 가지 않고 기록으로 남긴다', (tester) async {
+      final before = FocusSession(now: () => clock);
+      before.start();
+      clock = clock.add(const Duration(minutes: 45));
+      store.saveActiveSession(before.toSnapshot()!);
+      final savedAt = clock;
+
+      clock = clock.add(const Duration(hours: 6));
+      session = FocusSession(now: () => clock);
+      await pumpShell(tester);
+      await tester.pumpAndSettle();
+
+      expect(session.isRunning, isFalse);
+      expect(store.activeSession, isNull);
+      expect(store.records, hasLength(1));
+      expect(store.records.single.endedAt, savedAt);
+      expect(store.records.single.elapsed, const Duration(minutes: 45));
+    });
+  });
+
   group('탭 구조', () {
     testWidgets('아래에 타이머·기록·통계 탭이 있고 설정은 톱니바퀴로 연다', (tester) async {
       await pumpShell(tester);
