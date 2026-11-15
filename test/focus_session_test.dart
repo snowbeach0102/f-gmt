@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:f_gmt_main/core/logical_day.dart';
 import 'package:f_gmt_main/models/distraction_reason.dart';
+import 'package:f_gmt_main/platform/screen_events.dart';
 import 'package:f_gmt_main/session/focus_session.dart';
 
 void main() {
@@ -198,6 +199,107 @@ void main() {
       advance(const Duration(seconds: 15));
       session.onLifecycle(AppLifecycleState.resumed);
       expect(session.totalAway, const Duration(seconds: 45));
+    });
+  });
+
+  group('화면 꺼짐은 이탈이 아니다', () {
+    void leaveApp() {
+      session.onLifecycle(AppLifecycleState.inactive);
+      session.onLifecycle(AppLifecycleState.hidden);
+      session.onLifecycle(AppLifecycleState.paused);
+    }
+
+    test('앱을 보다가 화면이 꺼지면(생명주기가 먼저 와도) 이탈로 기록하지 않는다', () {
+      session.start();
+      advance(const Duration(minutes: 5));
+      leaveApp();
+      advance(const Duration(milliseconds: 200));
+      session.onScreen(ScreenEvent.off);
+      advance(const Duration(minutes: 10));
+      session.onScreen(ScreenEvent.on);
+      session.onScreen(ScreenEvent.present);
+      session.onLifecycle(AppLifecycleState.resumed);
+
+      expect(session.logs, isEmpty);
+      expect(session.awaitingReason, isNull);
+    });
+
+    test('화면 꺼짐 신호가 먼저 와도 이탈로 기록하지 않는다', () {
+      session.start();
+      session.onScreen(ScreenEvent.off);
+      leaveApp();
+      advance(const Duration(minutes: 10));
+      session.onLifecycle(AppLifecycleState.resumed);
+
+      expect(session.logs, isEmpty);
+      expect(session.awaitingReason, isNull);
+    });
+
+    test('홈 버튼으로 나가 있다가 화면이 꺼지면 꺼진 시각까지만 이탈이다', () {
+      session.start();
+      advance(const Duration(minutes: 2));
+      leaveApp();
+      advance(const Duration(seconds: 40));
+      session.onScreen(ScreenEvent.off);
+
+      expect(session.logs, hasLength(1));
+      expect(session.logs.single.duration, const Duration(seconds: 40));
+      expect(session.awaitingReason, same(session.logs.single));
+
+      // 화면이 꺼져 있던 10분은 이탈에 넣지 않는다.
+      advance(const Duration(minutes: 10));
+      session.onLifecycle(AppLifecycleState.resumed);
+      expect(session.logs, hasLength(1));
+      expect(session.totalAway, const Duration(seconds: 40));
+    });
+
+    test('화면이 꺼졌다 켜진 뒤 잠금을 풀고도 앱으로 돌아오지 않으면 그때부터 다시 이탈이다', () {
+      session.start();
+      leaveApp();
+      advance(const Duration(milliseconds: 100));
+      session.onScreen(ScreenEvent.off);
+      advance(const Duration(minutes: 10));
+      session.onScreen(ScreenEvent.on);
+      advance(const Duration(seconds: 5));
+      session.onScreen(ScreenEvent.present);
+      advance(const Duration(minutes: 3));
+      session.onLifecycle(AppLifecycleState.resumed);
+
+      expect(session.logs, hasLength(1));
+      expect(session.logs.single.duration, const Duration(minutes: 3));
+    });
+
+    test('잠금을 푼 직후 앱으로 돌아오면 이탈이 아니다', () {
+      session.start();
+      leaveApp();
+      advance(const Duration(milliseconds: 100));
+      session.onScreen(ScreenEvent.off);
+      advance(const Duration(minutes: 1));
+      session.onScreen(ScreenEvent.present);
+      advance(const Duration(milliseconds: 400));
+      session.onLifecycle(AppLifecycleState.resumed);
+
+      expect(session.logs, isEmpty);
+      expect(session.awaitingReason, isNull);
+    });
+
+    test('화면이 켜져 있는 채로 앱을 나가면 지금처럼 이탈이다', () {
+      session.start();
+      leaveApp();
+      advance(const Duration(seconds: 30));
+      session.onLifecycle(AppLifecycleState.resumed);
+
+      expect(session.logs.single.duration, const Duration(seconds: 30));
+    });
+
+    test('화면 신호는 세션이 진행 중이 아니어도 탈이 나지 않고, 새 세션은 잠금 없이 시작한다', () {
+      session.onScreen(ScreenEvent.off);
+      session.start();
+      leaveApp();
+      advance(const Duration(seconds: 20));
+      session.onLifecycle(AppLifecycleState.resumed);
+
+      expect(session.logs.single.duration, const Duration(seconds: 20));
     });
   });
 

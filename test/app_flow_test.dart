@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:f_gmt_main/data/study_store.dart';
 import 'package:f_gmt_main/models/app_settings.dart';
 import 'package:f_gmt_main/models/break_span.dart';
 import 'package:f_gmt_main/models/distraction_log.dart';
 import 'package:f_gmt_main/models/distraction_reason.dart';
 import 'package:f_gmt_main/models/study_record.dart';
+import 'package:f_gmt_main/platform/screen_events.dart';
 import 'package:f_gmt_main/session/focus_session.dart';
 import 'package:f_gmt_main/ui/app_theme.dart';
 import 'package:f_gmt_main/ui/home_shell.dart';
@@ -68,6 +71,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(800, 1600),
     ThemeMode mode = ThemeMode.light,
+    Stream<ScreenEvent>? screenEvents,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -77,7 +81,12 @@ void main() {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: mode,
-        home: HomeShell(store: store, session: session, now: () => statsNow),
+        home: HomeShell(
+          store: store,
+          session: session,
+          now: () => statsNow,
+          screenEvents: screenEvents,
+        ),
       ),
     );
   }
@@ -140,6 +149,47 @@ void main() {
     expect(session.logs[0].reason, DistractionReason.shortForm);
     expect(session.logs[1].reason, DistractionReason.unselected);
     expect(session.awaitingReason, isNull);
+  });
+
+  group('화면 꺼짐 (화면)', () {
+    testWidgets('앱을 보다가 화면이 꺼지면 이탈 기록도 사유 시트도 없다', (tester) async {
+      final screen = StreamController<ScreenEvent>.broadcast();
+      addTearDown(screen.close);
+      await pumpShell(tester, screenEvents: screen.stream);
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+
+      screen.add(ScreenEvent.off);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      clock = clock.add(const Duration(minutes: 10));
+      screen.add(ScreenEvent.present);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(session.logs, isEmpty);
+      expect(find.text('방금 이탈은 어떤 이유였나요?'), findsNothing);
+      expect(session.isRunning, isTrue);
+    });
+
+    testWidgets('화면이 꺼지면서 버려진 이탈 후보는 저장된 스냅샷에도 남지 않는다', (tester) async {
+      final screen = StreamController<ScreenEvent>.broadcast();
+      addTearDown(screen.close);
+      await pumpShell(tester, screenEvents: screen.stream);
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+
+      // 생명주기가 먼저 와서 스냅샷에 떠난 시각이 들어간 뒤, 화면 꺼짐 신호가 온다.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(store.activeSession!['openLeftAt'], isNotNull);
+      screen.add(ScreenEvent.off);
+      await tester.pump();
+
+      expect(store.activeSession!['openLeftAt'], isNull);
+    });
   });
 
   group('진행 중 세션 저장·복구 (화면)', () {

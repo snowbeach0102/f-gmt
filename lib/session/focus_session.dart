@@ -4,6 +4,7 @@ import '../models/break_span.dart';
 import '../models/distraction_log.dart';
 import '../models/distraction_reason.dart';
 import '../models/study_record.dart';
+import '../platform/screen_events.dart';
 import 'pomodoro.dart';
 import 'session_summary.dart';
 
@@ -26,6 +27,13 @@ enum RestoreOutcome {
 /// 앱이 꺼진 뒤 이 시간보다 오래 지났으면 세션을 이어 가지 않고 끝낸다.
 const Duration staleSessionAge = Duration(hours: 3);
 
+/// 화면이 꺼지면서 앱이 화면 밖으로 간 것인지 가르는 시간. 앱 생명주기와 화면 꺼짐 신호는
+/// 거의 동시에 오지만 순서가 뒤바뀔 수 있어서, 이 안에 겹치면 화면 꺼짐 때문으로 본다.
+const Duration screenOffGrace = Duration(milliseconds: 1500);
+
+/// 잠금을 풀자마자 앱으로 돌아온 경우(신호 순서가 뒤바뀐 경우)를 이탈로 세지 않는 시간.
+const Duration unlockGrace = Duration(seconds: 3);
+
 /// 집중 세션 하나의 상태.
 ///
 /// 경과 시간은 틱을 세지 않고 `시작 시각`과 `현재 시각`의 차이로 계산한다.
@@ -41,6 +49,15 @@ class FocusSession extends ChangeNotifier {
   /// 화면이 비활성(inactive)이 된 시각. paused 로 이어지면 이탈 시작 시각으로 쓴다.
   DateTime? _inactiveAt;
   DistractionLog? _openLog;
+
+  /// 앱 생명주기의 가장 최근 상태. 모르면 null(앱 안에서 시작했으니 앞에 있는 것으로 본다).
+  AppLifecycleState? _lifecycle;
+
+  /// 화면이 꺼져 있거나 잠겨 있는 동안 true. 이때 앱이 화면 밖으로 가도 이탈이 아니다.
+  bool _locked = false;
+
+  /// 열려 있는 이탈 후보가 "잠금을 푼 뒤에도 앱으로 돌아오지 않아서" 생긴 것인지.
+  bool _openFromUnlock = false;
   DistractionLog? _awaitingReason;
   final List<DistractionLog> _logs = [];
 
@@ -316,6 +333,8 @@ class FocusSession extends ChangeNotifier {
     );
     _inactiveAt = null;
     _openLog = null;
+    _openFromUnlock = false;
+    _locked = false;
     _awaitingReason = null;
 
     if (now.difference(savedAt) > maxAge) {
@@ -406,6 +425,8 @@ class FocusSession extends ChangeNotifier {
     _endedAt = null;
     _inactiveAt = null;
     _openLog = null;
+    _openFromUnlock = false;
+    _locked = false;
     _awaitingReason = null;
     _logs.clear();
     _breaks.clear();
@@ -468,20 +489,32 @@ class FocusSession extends ChangeNotifier {
   ///
   /// inactive 만으로는(알림창을 내리는 경우 등) 이탈로 보지 않고,
   /// hidden/paused 까지 이어진 경우에만 inactive 시각부터 이탈로 기록한다.
+  ///
+  /// 화면이 꺼져 있거나 잠겨 있는 동안([onScreen])에는 앱이 화면 밖으로 가도 이탈로 보지 않는다.
   void onLifecycle(AppLifecycleState state) {
+    _lifecycle = state;
     if (!isRunning || isOnBreak) return;
     final now = _now();
     switch (state) {
       case AppLifecycleState.inactive:
-        if (_openLog == null) _inactiveAt ??= now;
+        if (_openLog == null && !_locked) _inactiveAt ??= now;
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
-        _openLog ??= DistractionLog(leftAt: _inactiveAt ?? now);
+        if (!_locked) _openLog ??= DistractionLog(leftAt: _inactiveAt ?? now);
         _inactiveAt = null;
       case AppLifecycleState.resumed:
+        // 앱이 앞에 와 있으니 화면은 켜져 있고 잠금도 풀린 것이다.
+        _locked = false;
         _inactiveAt = null;
         final log = _openLog;
         if (log == null) return;
+        // 잠금을 푼 직후 바로 앱으로 돌아온 것은 이탈이 아니다(신호 순서가 뒤바뀐 경우).
+        if (_openFromUnlock && now.difference(log.leftAt) < unlockGrace) {
+          _openLog = null;
+          _openFromUnlock = false;
+          return;
+        }
+        _openFromUnlock = false;
         log.returnedAt = now;
         _logs.add(log);
         _openLog = null;
@@ -489,6 +522,46 @@ class FocusSession extends ChangeNotifier {
         notifyListeners();
       case AppLifecycleState.detached:
         break;
+    }
+  }
+
+  /// 화면이 꺼지고 켜지고 잠금이 풀리는 신호를 받아, 화면 꺼짐을 이탈에서 뺀다.
+  ///
+  /// - 앱을 보다가 화면이 꺼지면 앱이 `paused` 로 가도 이탈이 아니다.
+  /// - 홈 버튼으로 나가 있다가 화면이 꺼지면, 나간 시각부터 **꺼진 시각까지만** 이탈이다.
+  ///   꺼져 있던 시간은 넣지 않는다.
+  /// - 잠금을 풀었는데도 앱으로 돌아오지 않았다면, 그 시각부터 다시 이탈이 시작된다.
+  ///
+  /// 화면 꺼짐과 앱 생명주기는 거의 동시에 오지만 순서가 뒤바뀔 수 있다.
+  void onScreen(ScreenEvent event) {
+    final now = _now();
+    switch (event) {
+      case ScreenEvent.off:
+        _locked = true;
+        if (!isRunning || isOnBreak) return;
+        _inactiveAt = null;
+        final log = _openLog;
+        if (log == null) return;
+        _openLog = null;
+        _openFromUnlock = false;
+        // 화면이 꺼지면서 앱이 화면 밖으로 간 것이다. 생명주기 신호가 먼저 와 버린 경우.
+        if (now.difference(log.leftAt) <= screenOffGrace) return;
+        // 이미 나가 있던 중에 꺼졌다. 꺼진 시각에 이탈을 끝낸다.
+        log.returnedAt = now;
+        _logs.add(log);
+        _awaitingReason = log;
+        notifyListeners();
+      case ScreenEvent.on:
+        break;
+      case ScreenEvent.present:
+        _locked = false;
+        if (!isRunning || isOnBreak || _openLog != null) return;
+        final away =
+            _lifecycle == AppLifecycleState.hidden ||
+            _lifecycle == AppLifecycleState.paused;
+        if (!away) return;
+        _openLog = DistractionLog(leftAt: now);
+        _openFromUnlock = true;
     }
   }
 

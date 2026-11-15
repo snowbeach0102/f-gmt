@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../data/study_store.dart';
 import '../models/distraction_log.dart';
 import '../models/subject.dart';
+import '../platform/screen_events.dart';
 import '../session/focus_session.dart';
 import '../session/pomodoro.dart';
 import 'app_theme.dart';
@@ -18,10 +19,19 @@ import 'settings_page.dart';
 import 'subject_picker.dart';
 
 class FocusTimerPage extends StatefulWidget {
-  const FocusTimerPage({super.key, this.session, this.store});
+  const FocusTimerPage({
+    super.key,
+    this.session,
+    this.store,
+    this.screenEvents,
+  });
 
   /// 테스트에서 가짜 시계를 쓰는 세션을 넣기 위한 주입 지점.
   final FocusSession? session;
+
+  /// 화면 꺼짐·켜짐·잠금 해제 신호. 없으면 화면 꺼짐을 구분하지 않는다(테스트용).
+  /// 앱에서는 `main.dart`가 안드로이드의 신호를 넣어 준다.
+  final Stream<ScreenEvent>? screenEvents;
 
   /// 기록·과목·메모·설정을 저장하는 곳. 없으면 타이머만 쓴다(저장·과목·메모·설정 없음).
   final StudyStore? store;
@@ -34,6 +44,7 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     with WidgetsBindingObserver {
   late final FocusSession _session = widget.session ?? FocusSession();
   Timer? _refresh;
+  StreamSubscription<ScreenEvent>? _screenSub;
   bool _sheetOpen = false;
   bool _goalAnnounced = false;
   int? _appliedDefaultGoal;
@@ -48,6 +59,14 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     _restoreActive();
     _session.addListener(_onSessionChanged);
     _store?.addListener(_onStoreChanged);
+    _screenSub = widget.screenEvents?.listen(_onScreenEvent);
+  }
+
+  /// 화면이 꺼지고 켜지는 신호를 세션에 알린다. 화면 꺼짐은 이탈이 아니다.
+  void _onScreenEvent(ScreenEvent event) {
+    _session.onScreen(event);
+    // 이탈 후보를 버리기만 한 경우에는 세션이 알림을 보내지 않으므로 직접 저장한다.
+    _saveActive();
   }
 
   /// 앱이 꺼진 채 남은 진행 중 세션이 있으면 이어 가거나, 너무 오래됐으면 끝낸다.
@@ -92,6 +111,7 @@ class _FocusTimerPageState extends State<FocusTimerPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _screenSub?.cancel();
     _session.removeListener(_onSessionChanged);
     _store?.removeListener(_onStoreChanged);
     _refresh?.cancel();
