@@ -349,11 +349,13 @@ class FocusSession extends ChangeNotifier {
     }
   }
 
-  void setReason(DistractionReason reason) {
-    final log = _awaitingReason;
-    if (log == null) return;
-    log.reason = reason;
-    _awaitingReason = null;
+  /// 사유를 지정한다. [log] 를 주면 그 기록에 적용하고(시트가 열린 사이
+  /// 대기 중인 기록이 바뀌거나 세션이 끝났어도 안전), 생략하면 대기 중인 기록에 적용한다.
+  void setReason(DistractionReason reason, {DistractionLog? log}) {
+    final target = log ?? _awaitingReason;
+    if (target == null || !_logs.contains(target)) return;
+    target.reason = reason;
+    if (identical(_awaitingReason, target)) _awaitingReason = null;
     notifyListeners();
   }
 
@@ -371,8 +373,9 @@ class FocusSession extends ChangeNotifier {
   }
 
   /// 사유를 고르지 않고 넘어간다. 이탈 기록은 "미선택"으로 남는다.
-  void skipReason() {
+  void skipReason({DistractionLog? log}) {
     if (_awaitingReason == null) return;
+    if (log != null && !identical(_awaitingReason, log)) return;
     _awaitingReason = null;
     notifyListeners();
   }

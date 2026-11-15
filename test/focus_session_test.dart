@@ -117,6 +117,30 @@ void main() {
       expect(session.awaitingReason, isNull);
     });
 
+    test('대기 중이던 기록을 지정해 사유를 주면 세션이 끝난 뒤에도 반영된다', () {
+      oneDistraction();
+      final log = session.awaitingReason!;
+      session.end();
+      session.setReason(DistractionReason.shortForm, log: log);
+      expect(log.reason, DistractionReason.shortForm);
+      expect(session.confirmedCount, 1);
+    });
+
+    test('시트가 열린 사이 새 이탈이 생겨도 사유는 지정한 기록에 적용된다', () {
+      oneDistraction();
+      final first = session.awaitingReason!;
+      session.onLifecycle(AppLifecycleState.paused);
+      advance(const Duration(seconds: 10));
+      session.onLifecycle(AppLifecycleState.resumed);
+      final second = session.awaitingReason!;
+
+      session.setReason(DistractionReason.shortForm, log: first);
+
+      expect(first.reason, DistractionReason.shortForm);
+      expect(second.reason, DistractionReason.unselected);
+      expect(session.awaitingReason, same(second));
+    });
+
     test('확정 이탈 사유는 이탈 횟수에 포함된다', () {
       oneDistraction();
       session.setReason(DistractionReason.shortForm);

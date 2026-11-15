@@ -270,6 +270,8 @@ class _FocusTimerPageState extends State<FocusTimerPage>
 
   /// 복귀 직후 방금 이탈의 사유를 묻는다. 고르지 않으면 "미선택"으로 남는다.
   Future<void> _askReason() async {
+    final log = _session.awaitingReason;
+    if (log == null) return;
     _sheetOpen = true;
     final picked = await showReasonSheet(
       context,
@@ -278,10 +280,12 @@ class _FocusTimerPageState extends State<FocusTimerPage>
     );
     _sheetOpen = false;
     if (picked != null) {
-      _session.setReason(picked);
+      _session.setReason(picked, log: log);
     } else {
-      _session.skipReason();
+      _session.skipReason(log: log);
     }
+    // 시트가 열린 사이 새 이탈이 생겼다면 이어서 묻는다.
+    if (mounted && _session.awaitingReason != null) _askReason();
   }
 
   Future<void> _editReason(DistractionLog log) async {
