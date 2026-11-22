@@ -180,7 +180,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 
 ### 결정을 기다리는 질문
 1. **다음 작업**: 15주차 서버 준비(Spring Boot API·RDS 저장·조회) / 폰에서 남은 확인(통계 카드 "건너뜀"·숫자 대조·관찰 문장, C1·C2·C6·C9·C11, 화면 꺼짐 ③) / 발표 연습 도와주기 / 기능 보강 후보(B) 중 무엇.
-2. **PR과 합치기**: 브랜치 5개 + `docs/midterm-presentation`을 어떤 순서로 `main`에 합칠지, PR을 만들지.
+2. **PR과 합치기 — 사용자가 정했다(2026-11-22)**: ① **`feat/mission-stats` → `main` PR 1개로 한 번에**(`main`이 이미 그 브랜치의 조상이라 25개 커밋이 한 번에 들어간다. `feat/session-autosave`·`feat/ignore-screen-off`·`feat/nudge-notifications`는 그 안에 들어 있어 따로 합치지 않는다. `feat/records-and-stats`는 원격에 컴퓨터 A의 "C1~C11 통과" 커밋과 그 되돌림 2개가 더 있는데 내용은 합쳐도 같아서 신경 쓰지 않아도 된다). ② **그다음 `docs/midterm-presentation` → `main` PR**(커밋 1개, 겹치는 파일 없음, 충돌 시험 통과). 합칠 때 **"Create a merge commit"을 고르고 Squash는 쓰지 않는다**(쌓인 이력을 그대로 두려고). PR은 `gh`가 없어 GitHub 웹에서 만든다(사용자가 직접). **아직 PR을 만들었는지·합쳤는지는 이 파일에 적혀 있지 않다 — 합친 뒤에 사용자에게 확인하고 G를 고친다.**
 3. 옛 브랜치 정리, 설정 톱니바퀴 위치, v1.0 쉬운 설명본 PDF·Notion·README를 v1.1에 맞출지(그대로 대기).
 
 ---
