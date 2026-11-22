@@ -391,7 +391,7 @@ figure.ph-app figcaption{font-size:10.4px;font-weight:700;color:var(--ink2);text
     </div>
     <div class="col grow">
       <div class="card"><div class="ct">통계 구성</div>
-        <ul class="l small"><li>총 집중 시간 · 앞 기간과 비교</li><li>하루별 집중 시간 막대</li><li>이탈 이유 비중 · 이탈 잦은 시간대</li><li>과목별 집중 시간</li></ul></div>
+        <ul class="l small"><li>총 집중 시간 · 앞 기간과 비교</li><li>하루별 집중 시간 막대</li><li>이탈 이유 비중 · 이탈 잦은 시간대</li><li>과목별 집중 시간</li><li>복귀 미션 비교 (미션이 뜬 이탈이 있을 때만)</li></ul></div>
       <div class="card rest"><div class="ct">"이렇게 보였어요" 문장</div>
         <ul class="l small"><li>확정 이탈 3번 미만 → 문장 없음</li><li>원인 단정 X · 관찰만 (가장 많았던 이유 · 시간대)</li></ul></div>
       <div class="card soft"><div class="ct">상태</div>
@@ -527,7 +527,7 @@ figure.ph-app figcaption{font-size:10.4px;font-weight:700;color:var(--ink2);text
       <tr><td><code>FOREGROUND_SERVICE</code></td><td>공부 중 상시 알림</td><td>앱 멈춤 방지 · 화면 신호와 알림 타이머가 제때 오도록</td></tr>
       <tr><td><code>FOREGROUND_SERVICE_SPECIAL_USE</code></td><td>상시 알림 종류 선언</td><td>공부 중 서비스</td></tr>
     </table></div>
-  <div class="callout "><b class="t">효과 확인 방법</b>알림 · 미션 <b>켠 날 vs 끈 날</b> 비교 → 평균 이탈 시간 · 복귀 후 집중 구간 · 말투 = <b>관찰 · 비교</b> · 효과 입증 X · 연구 근거 미확인 · 본격 비교 = 내년 목표 · 저장 중 = <code>missionDone</code> · 비교 화면 미구현</div>
+  <div class="callout "><b class="t">효과 확인 방법</b>알림 · 미션 <b>켠 날 vs 끈 날</b> 비교 → 평균 이탈 시간 · 복귀 후 집중 구간 · 말투 = <b>관찰 · 비교</b> · 효과 입증 X · 연구 근거 미확인 · 본격 비교 = 내년 목표 · 저장 = <code>missionDone</code> · <code>missionShown</code> · 비교 = 통계 탭 "복귀 미션" 카드 (3분 이상 확정 이탈끼리 · 마침 / 건너뜀 / 없음) · 폰 = 카드 표시 · 마침 증가 확인 (숫자 대조 · 건너뜀 미확인)</div>
 </div>
   <div class="pf"><span>집중 회복 · PRD v1.1 · 2026-11-16 · 교수님 피드백 대기</span><span>10 / 12</span></div>
 </section>
@@ -594,14 +594,14 @@ figure.ph-app figcaption{font-size:10.4px;font-weight:700;color:var(--ink2);text
     <tr><td class="c">Should</td><td>서버 계산 통계 화면 · Seed 가상 데이터</td><td class="c"><span class="tg no">미구현</span></td></tr>
     <tr><td class="c">Could</td><td>네트워크 폴백 모드</td><td class="c"><span class="tg no">미구현</span></td></tr>
     <tr><td class="c">확장</td><td>탭 · 기록 · 통계 · 과목 · 메모 · 포모도로 · 설정 · 세션 복구 · 화면 꺼짐 제외 · 이번에 할 일 · 알림 · 3분 미션</td><td class="c"><span class="tg ok">구현</span></td></tr>
-    <tr><td class="c">확장</td><td>통계 "미션 한 이탈 vs 안 한 이탈" 비교 (<code>missionDone</code> 저장 중)</td><td class="c"><span class="tg no">미구현</span></td></tr>
+    <tr><td class="c">확장</td><td>통계 "미션 한 이탈 vs 안 한 이탈" 비교 (3분 이상 확정 이탈끼리 · 세 묶음)</td><td class="c"><span class="tg ok">구현</span> <span class="tg warn">폰 일부 확인</span></td></tr>
     <tr><td class="c">제외</td><td>AI 코칭 · 맞춤 주기 · 로그인 (내년 이후) · UsageStats · 점수 · 랭킹 · 보상 · 앱 차단 (하지 않음)</td><td class="c"><span class="tg no">제외</span></td></tr>
   </table>
   <div class="small muted">시간 부족 시 축소 순서 = 폴백 → Seed → 통계 화면</div>
 
   <div class="row" style="gap:10px;align-items:stretch">
     <div class="card grow"><div class="ct">다음 후보</div>
-      <ul class="l small"><li>통계 "미션 한 이탈 vs 안 한 이탈" · 폰 없이 가능</li><li>폰 미확인 5개 (C1 · C2 · C6 · C9 · C11)</li><li>화면 꺼짐 ③ 재확인 (서비스 켠 상태)</li><li>알림 문구 확정 · 미션 재표시 여부</li><li>PR · 합치는 순서</li></ul></div>
+      <ul class="l small"><li>미션 비교 카드 = 건너뜀 · 숫자 대조 · 관찰 문장 확인</li><li>폰 미확인 5개 (C1 · C2 · C6 · C9 · C11)</li><li>화면 꺼짐 ③ 재확인 (서비스 켠 상태)</li><li>알림 문구 확정 · 미션 재표시 여부</li><li>PR · 합치는 순서</li></ul></div>
     <div class="card grow"><div class="ct">사람에게 확인받기 <span class="tg warn">전부 미완</span></div>
       <ul class="l small"><li>친구 2~3명 · 확인 질문 5개</li><li>첫 화면 보여 주고 질문 4개</li><li>교수님 피드백 대기</li><li>본인 경험 날짜 · 상황 [ ] 직접 기입</li><li>기존 앱 직접 열어 비교</li></ul></div>
   </div>
@@ -611,7 +611,7 @@ figure.ph-app figcaption{font-size:10.4px;font-weight:700;color:var(--ink2);text
   <table class="t" style="font-size:10.4px">
     <tr><td class="c"><b>v0.5</b></td><td class="c">2026-11-02</td><td>9주차 주제 정리 초안 · AC 1~8</td></tr>
     <tr><td class="c"><b>v1.0</b></td><td class="c">2026-11-09</td><td>사실·가정·미정 분리 · 첫 화면 완료 기준 C1~C11 · 휴식 · 복귀 후 집중 구간 · 제안 카드</td></tr>
-    <tr><td class="c"><b>v1.1</b></td><td class="c">2026-11-16</td><td>탭 · 저장 · 통계 · 세션 복구 · 화면 꺼짐 · 알림 · 3분 미션 · 앱 차단 선 · C12~C17 · 폰 확인 현황</td></tr>
+    <tr><td class="c"><b>v1.1</b></td><td class="c">2026-11-16</td><td>탭 · 저장 · 통계 · 세션 복구 · 화면 꺼짐 · 알림 · 3분 미션 · 앱 차단 선 · C12~C17 · 폰 확인 현황 · 통계 미션 비교</td></tr>
   </table>
   <div class="small muted">피드백 반영 기록 = 교수님 · 친구 피드백 아직 없음</div>
 </div>
