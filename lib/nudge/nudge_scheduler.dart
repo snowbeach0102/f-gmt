@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import '../models/distraction_log.dart';
 import '../models/nudge_level.dart';
 import '../session/focus_session.dart';
 import 'nudge_platform.dart';
@@ -32,7 +33,7 @@ class NudgeScheduler {
        _timer = timer ?? Timer.new;
 
   /// 앱을 떠난 뒤 알리는 시점. 첫 번째(3분)에 미션이 올 수 있다.
-  static const delays = [Duration(minutes: 3), Duration(minutes: 10)];
+  static const delays = [missionAfter, Duration(minutes: 10)];
 
   final NudgePlatform _platform;
   final Now _now;

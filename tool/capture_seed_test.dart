@@ -63,6 +63,8 @@ StudyRecord _record(
 
 void main() {
   test('예시 기록을 JSON 으로 내보낸다', () async {
+    // 도구용 테스트라 test/ 밖에서 쓴다. 경고를 알고 쓰는 것이다.
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final store = StudyStore(prefs);

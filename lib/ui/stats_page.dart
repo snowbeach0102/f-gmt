@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/format.dart';
 import '../data/study_store.dart';
+import '../models/distraction_log.dart';
 import '../stats/stats_calculator.dart';
 import 'app_theme.dart';
 import 'empty_state.dart';
@@ -134,6 +135,10 @@ class _StatsPageState extends State<StatsPage> {
           title: '이탈이 잦은 시간대',
           child: _HourBars(counts: stats.hourBuckets, peak: stats.peakBucket),
         ),
+      ],
+      if (stats.mission.hasMission) ...[
+        const SizedBox(height: 12),
+        _MissionCard(mission: stats.mission),
       ],
       if (hasSubjects) ...[
         const SizedBox(height: 12),
@@ -324,6 +329,126 @@ class _Kpi extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 복귀 미션을 마친 이탈 / 건너뛴 이탈 / 미션이 없던 이탈을 나란히 놓는다.
+///
+/// 3분 이상 확정 이탈끼리만 견준다(미션은 3분에 시작하므로 짧은 이탈은 미션이 나올 수 없다).
+/// 미션이 한 번도 안 떴으면 이 카드는 보이지 않는다. 원인이나 효과를 단정하지 않는다.
+class _MissionCard extends StatelessWidget {
+  const _MissionCard({required this.mission});
+
+  final MissionComparison mission;
+
+  static const _labels = {
+    MissionOutcome.done: '마침',
+    MissionOutcome.skipped: '건너뜀',
+    MissionOutcome.none: '미션 없음',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final skipped = mission.of(MissionOutcome.skipped).count;
+    final observation = missionObservation(mission);
+
+    Widget cell(String text, {bool header = false, bool strong = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style:
+                (header
+                        ? theme.textTheme.bodySmall
+                        : theme.textTheme.bodyMedium)
+                    ?.copyWith(
+                      color: header ? muted : null,
+                      fontWeight: strong ? FontWeight.w800 : null,
+                    ),
+          ),
+        ),
+      );
+    }
+
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        text,
+        style: theme.textTheme.bodySmall?.copyWith(color: muted),
+      ),
+    );
+
+    TableRow row(String title, String Function(MissionGroup group) value) {
+      return TableRow(
+        children: [
+          label(title),
+          for (final outcome in MissionOutcome.values)
+            cell(value(mission.of(outcome)), strong: true),
+        ],
+      );
+    }
+
+    return _Section(
+      title: '복귀 미션',
+      caption:
+          '3분 이상 확정 이탈 ${mission.eligibleCount}회 기준이에요.\n'
+          '미션이 뜬 ${mission.shownCount}회 중 $skipped회는 건너뛰었어요.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Table(
+            columnWidths: const {
+              0: FlexColumnWidth(1.25),
+              1: FlexColumnWidth(),
+              2: FlexColumnWidth(),
+              3: FlexColumnWidth(),
+            },
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(
+                children: [
+                  const SizedBox.shrink(),
+                  for (final outcome in MissionOutcome.values)
+                    cell(_labels[outcome]!, header: true),
+                ],
+              ),
+              row('이탈', (g) => '${g.count}회'),
+              row(
+                '평균 이탈',
+                (g) => g.averageAway == null ? '-' : formatAway(g.averageAway!),
+              ),
+              row(
+                '복귀 후 집중',
+                (g) => g.averageAfterReturn == null
+                    ? '-'
+                    : formatSpan(g.averageAfterReturn!),
+              ),
+            ],
+          ),
+          if (observation != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              // "이름: 값" 꼴이라 이름 뒤에서 줄을 나눈다(숫자와 단위 사이에서 끊기지 않게).
+              observation.replaceFirst(': ', ':\n'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            '이탈 시간은 미션을 마치는 순간 끝나서, 미션 쪽이 짧게 나오는 건 자연스러워요. '
+            '복귀 후 집중은 돌아온 뒤 다음 이탈까지의 평균이에요. 기록만 본 참고용이에요.',
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ],
+      ),
     );
   }
 }

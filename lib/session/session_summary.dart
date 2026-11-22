@@ -41,6 +41,7 @@ class SessionSummary {
     required this.afterReturnAverage,
     required this.lastStretch,
     required this.reasonShares,
+    required this.afterReturnByLog,
   });
 
   factory SessionSummary.from({
@@ -103,7 +104,14 @@ class SessionSummary {
         ? stretches.sublist(1, stretches.length - 1)
         : const <Duration>[];
 
+    // 확정 이탈 i 번 뒤의 집중 구간이 stretches[i + 1] 이다. 마지막 이탈 뒤(세션 종료로 끊김)는 뺀다.
+    final byLog = <DistractionLog, Duration>{
+      for (var i = 0; i < confirmed.length - 1; i++)
+        confirmed[i]: stretches[i + 1],
+    };
+
     return SessionSummary._(
+      afterReturnByLog: byLog,
       confirmedCount: confirmed.length,
       averageAway: confirmed.isEmpty ? null : awayTotal ~/ confirmed.length,
       longestStretch: stretches.reduce((a, b) => a >= b ? a : b),
@@ -137,4 +145,8 @@ class SessionSummary {
 
   /// 건수가 많은 순서.
   final List<ReasonShare> reasonShares;
+
+  /// 확정 이탈 한 건마다, 그 이탈에서 돌아와 다음 확정 이탈까지 이어진 집중 구간.
+  /// 마지막 확정 이탈은 세션 종료로 끊겨서 들어 있지 않다. 키는 [SessionSummary.from] 에 넘긴 기록 객체 그대로다.
+  final Map<DistractionLog, Duration> afterReturnByLog;
 }

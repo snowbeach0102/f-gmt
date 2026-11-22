@@ -571,10 +571,13 @@ class FocusSession extends ChangeNotifier {
   /// 이 뒤로는 앱이 앞으로 돌아와도 이탈이 닫히지 않고 [missionPending] 이 true 가 된다.
   /// 사용자가 미션을 마치거나 건너뛰면 [finishMission] 으로 닫는다.
   bool beginMission() {
-    if (!isRunning || isOnBreak || _openLog == null || _missionHold) {
+    final log = _openLog;
+    if (!isRunning || isOnBreak || log == null || _missionHold) {
       return false;
     }
     _missionHold = true;
+    // 미션이 시작됐다는 표시. 마치기 전에 화면이 꺼져 닫혀도 "건너뜀" 쪽으로 센다.
+    log.missionShown = true;
     notifyListeners();
     return true;
   }

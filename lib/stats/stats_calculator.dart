@@ -1,4 +1,6 @@
+import '../core/format.dart';
 import '../core/logical_day.dart';
+import '../models/distraction_log.dart';
 import '../models/distraction_reason.dart';
 import '../models/study_record.dart';
 import '../session/session_summary.dart';
@@ -36,6 +38,54 @@ class SubjectTime {
   final Duration focus;
 }
 
+/// 복귀 미션 결과별로 모은 이탈 묶음 하나.
+///
+/// 확정 이탈 중 [missionAfter](3분) 이상 이탈만 센다. 미션은 3분에 시작하므로 그보다 짧은 이탈은
+/// 미션이 나올 수 없어서 비교에 넣으면 "미션 없는 쪽"이 부풀려진다.
+class MissionGroup {
+  const MissionGroup({
+    required this.outcome,
+    required this.count,
+    required this.averageAway,
+    required this.afterReturnCount,
+    required this.averageAfterReturn,
+  });
+
+  final MissionOutcome outcome;
+  final int count;
+
+  /// 이 묶음 이탈의 평균 이탈 시간. 이탈이 없으면 null.
+  /// 미션은 마친 순간 이탈이 끝나므로 미션 쪽이 짧게 나오는 것은 자연스럽다.
+  final Duration? averageAway;
+
+  /// "복귀 후 집중 구간"을 잴 수 있었던 이탈 수. 세션 마지막 이탈은 종료로 끊겨서 뺀다.
+  final int afterReturnCount;
+
+  /// 이 묶음 이탈에서 돌아온 뒤 다음 이탈까지 이어진 집중 구간의 평균. 잴 수 있는 것이 없으면 null.
+  final Duration? averageAfterReturn;
+}
+
+/// 3분 이상 이탈을 복귀 미션 결과(함 / 건너뜀 / 안 떴음)로 나눈 비교.
+class MissionComparison {
+  const MissionComparison(this.groups);
+
+  /// [MissionOutcome] 순서(함, 건너뜀, 안 떴음)로 항상 세 묶음이 들어 있다.
+  final List<MissionGroup> groups;
+
+  MissionGroup of(MissionOutcome outcome) =>
+      groups.firstWhere((group) => group.outcome == outcome);
+
+  /// 3분 이상 확정 이탈의 수.
+  int get eligibleCount => groups.fold(0, (sum, group) => sum + group.count);
+
+  /// 미션이 시작된 이탈의 수(마침 + 건너뜀).
+  int get shownCount =>
+      of(MissionOutcome.done).count + of(MissionOutcome.skipped).count;
+
+  /// 미션이 한 번이라도 시작됐으면 true. 이때만 통계에 비교를 보여 준다.
+  bool get hasMission => shownCount > 0;
+}
+
 /// 고른 기간의 기록을 모아 계산한 통계.
 class StudyStats {
   const StudyStats({
@@ -53,6 +103,7 @@ class StudyStats {
     required this.reasonShares,
     required this.hourBuckets,
     required this.subjects,
+    required this.mission,
   });
 
   final StatsRange range;
@@ -84,6 +135,9 @@ class StudyStats {
 
   /// 집중 시간이 긴 과목부터.
   final List<SubjectTime> subjects;
+
+  /// 3분 이상 확정 이탈을 복귀 미션 결과로 나눈 비교.
+  final MissionComparison mission;
 
   bool get isEmpty => sessionCount == 0;
 
@@ -140,6 +194,9 @@ StudyStats computeStats(
   final subjectNames = <String, String>{};
   final afterReturn = <Duration>[];
   var confirmedCount = 0;
+  final missionAcc = {
+    for (final outcome in MissionOutcome.values) outcome: _MissionAcc(),
+  };
 
   for (final record in inRange) {
     totalFocus += record.focusTime;
@@ -161,6 +218,7 @@ StudyStats computeStats(
         (subjectNameOf != null ? subjectNameOf(record) : record.subjectName) ??
         '과목 없음';
 
+    final summary = record.summary;
     for (final log in record.logs) {
       switch (log.reason.category) {
         case ReasonCategory.confirmed:
@@ -168,6 +226,13 @@ StudyStats computeStats(
           confirmedAway += log.duration ?? Duration.zero;
           reasonCounts.update(log.reason, (v) => v + 1, ifAbsent: () => 1);
           buckets[log.leftAt.hour ~/ 4]++;
+          final away = log.duration;
+          if (away != null && away >= missionAfter) {
+            missionAcc[log.missionOutcome]!.add(
+              away,
+              summary.afterReturnByLog[log],
+            );
+          }
         case ReasonCategory.excluded:
           excluded++;
         case ReasonCategory.undecided:
@@ -175,7 +240,7 @@ StudyStats computeStats(
       }
     }
 
-    final average = record.summary.afterReturnAverage;
+    final average = summary.afterReturnAverage;
     if (average != null) afterReturn.add(average);
   }
 
@@ -221,6 +286,34 @@ StudyStats computeStats(
     reasonShares: shares,
     hourBuckets: buckets,
     subjects: subjects,
+    mission: MissionComparison([
+      for (final outcome in MissionOutcome.values)
+        missionAcc[outcome]!.toGroup(outcome),
+    ]),
+  );
+}
+
+/// [computeStats] 가 복귀 미션 결과별로 이탈을 모으는 그릇.
+class _MissionAcc {
+  int count = 0;
+  Duration away = Duration.zero;
+  final List<Duration> afterReturn = [];
+
+  void add(Duration awayTime, Duration? stretchAfter) {
+    count++;
+    away += awayTime;
+    if (stretchAfter != null) afterReturn.add(stretchAfter);
+  }
+
+  MissionGroup toGroup(MissionOutcome outcome) => MissionGroup(
+    outcome: outcome,
+    count: count,
+    averageAway: count == 0 ? null : away ~/ count,
+    afterReturnCount: afterReturn.length,
+    averageAfterReturn: afterReturn.isEmpty
+        ? null
+        : afterReturn.fold(Duration.zero, (sum, d) => sum + d) ~/
+              afterReturn.length,
   );
 }
 
@@ -245,4 +338,20 @@ List<String> insightsFor(StudyStats stats) {
     lines.add('이탈이 가장 많았던 시간대: ${bucketLabel(peak)}');
   }
   return lines;
+}
+
+/// 복귀 미션을 마친 이탈과 미션이 없던 이탈의 "복귀 후 집중 구간"을 견준 한 줄. 관찰만 적고 원인은 단정하지 않는다.
+///
+/// 두 묶음 모두 잴 수 있는 이탈이 3건 이상일 때만 만든다(적으면 우연일 수 있다). 차이가 1분
+/// 미만이면 비슷하다고 적는다. 건너뜀 묶음은 이 문장에 쓰지 않는다.
+String? missionObservation(MissionComparison mission) {
+  final done = mission.of(MissionOutcome.done);
+  final none = mission.of(MissionOutcome.none);
+  if (done.afterReturnCount < 3 || none.afterReturnCount < 3) return null;
+  final diff = done.averageAfterReturn! - none.averageAfterReturn!;
+  if (diff.abs() < const Duration(minutes: 1)) {
+    return '복귀 후 집중 구간: 미션을 마친 쪽과 미션이 없던 쪽이 비슷했어요';
+  }
+  final more = diff.isNegative ? '짧았어요' : '길었어요';
+  return '복귀 후 집중 구간: 미션을 마친 쪽이 ${formatSpan(diff.abs())} 더 $more';
 }
