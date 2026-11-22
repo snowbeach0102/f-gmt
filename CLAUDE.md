@@ -110,7 +110,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 사용자는 작업 공간을 옮겨 가며 일한다. **Claude의 기억(메모리)과 대화 기록은 컴퓨터마다 따로이고 저장소로 옮겨지지 않는다.** 그래서 이어받는 Claude가 알아야 할 것은 전부 이 저장소 안의 파일에 적어 둔다. 그 파일이 바로 이 `CLAUDE.md`(자동으로 읽힘)와 `docs/claude_memory/`(메모리 사본)이다.
 
 **시작 순서 (이어받는 Claude가 할 일)**
-1. `git fetch --all`로 브랜치를 모두 확인한 뒤 **가장 최신 브랜치**를 받는다(`git checkout <브랜치> && git pull`). 가장 최신은 `feat/mission-stats`이다(2026-11-22에 원격에 푸시했다. 옛 브랜치만 받았다면 `feat/nudge-notifications`는 `flutter test` 223개다). `docs/midterm-presentation`은 발표 자료만 든 곁가지라 이어받기에는 필요 없다(발표 자료가 필요할 때만 받는다). 브랜치는 한 줄로 쌓여 있어서(`feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats`) 맨 위 하나만 받으면 앞의 것이 모두 들어 있다. **`main`은 옛 상태(`14d1ade`)이고 아직 아무것도 합치지 않았다. `main`에서 시작하지 않는다.** 끝낼 때는 사용자가 요청하면 커밋·푸시한다(두 컴퓨터에서 동시에 같은 파일, 특히 이 `CLAUDE.md`를 고치면 충돌한다. 한 번에 한 컴퓨터에서만 작업한다).
+1. `git fetch --all`로 브랜치를 모두 확인한 뒤 **가장 최신 브랜치**를 받는다(`git checkout <브랜치> && git pull`). 가장 최신은 `feat/mission-stats`이다(2026-11-22에 원격에 푸시했다. 옛 브랜치만 받았다면 `feat/nudge-notifications`는 `flutter test` 223개다). `docs/midterm-presentation`은 발표 자료만 든 곁가지라 이어받기에는 필요 없다(발표 자료가 필요할 때만 받는다). 브랜치는 한 줄로 쌓여 있어서(`feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats`) 맨 위 하나만 받으면 앞의 것이 모두 들어 있다. **`main`은 옛 상태(`14d1ade`)이고 아직 아무것도 합치지 않았다(2026-11-22 확인: 원격 `main`이 그대로). 사용자가 `feat/mission-stats` → `main` PR을 만들었다고 했으니, 그 PR이 합쳐졌다면 `git fetch` 뒤 `origin/main`이 `14d1ade`가 아니다. 합쳐진 것이 확인되기 전에는 `main`에서 시작하지 않는다.** 끝낼 때는 사용자가 요청하면 커밋·푸시한다(두 컴퓨터에서 동시에 같은 파일, 특히 이 `CLAUDE.md`를 고치면 충돌한다. 한 번에 한 컴퓨터에서만 작업한다).
 2. 이 파일을 읽는다. 특히 맨 아래 인계서 **맨 위 항목의 "미해결 목록"과 "결정 대기 질문"**.
 3. `flutter pub get`, `flutter analyze`, `flutter test`. `feat/mission-stats`에서는 **249개 통과**가 나오면 환경이 맞다. 다르면 그 차이를 먼저 사용자에게 알린다.
 4. **바로 일을 시작하지 말고 사용자에게 "무엇부터 할까요?"를 묻는다.** 지금까지 해 온 일은 전부 사용자가 선택지에서 고르거나 승인한 것이다. 인계서 "결정을 기다리는 질문"에서 시작한다.
@@ -159,7 +159,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 ### 검증한 것 / 못한 것
 - `flutter analyze` 이상 없음, `flutter test` **249개 통과**(이번에 이 PC에서 다시 돌림, 코드는 11-16 이후 안 바뀜). 테스트가 `linux/`·`macos/` 생성 파일을 바꾸지 않았다.
 - **폰에서 못 본 것은 그대로다**: 통계 카드의 숫자 대조·"건너뜀" 칸·관찰 문장(미해결 A⑥). 이번에는 폰을 다시 만지지 않았다.
-- 푸시 결과는 `git status -sb`로 추적 상태를 확인했다. PR은 만들지 않았다.
+- 푸시 결과는 `git status -sb`로 추적 상태를 확인했다. 이 항목을 쓸 때는 PR이 없었다(이후 사용자가 1단계 PR을 만들었다고 말했다 — 아래 G).
 
 ### 미해결 목록 (앞 항목을 이어받음. 상세는 아래 "2026-11-15 (보강)" 항목)
 - **A. 의식적 복귀 장치** — 1차(알림)·2차(미션) 구현·폰 확인 완료, 통계 비교는 구현(표시·"마침" 증가는 폰에서 통과). 남은 것: ② 알림 문구를 폰에서 보고 고치기, ③ 미션 화면에서 다시 나가면 어떻게 할지(사용자에게 물은 적 없음), ④ 질문 메모 연결·첫 할 일 고르기 같은 다른 미션(고른 적 없음), ⑤ 폰에서 못 본 항목(확인기록 8-6·8-7), ⑥ 통계 비교 카드의 숫자 대조·"건너뜀"·관찰 문장.
@@ -168,7 +168,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 - **D. 문서가 코드와 어긋남** — PRD v1.1과 PRD v1.1 그림 PDF는 통계 비교까지 반영해 **푸시했다**(사용자가 읽고 확인했다고 말한 적은 없다). 남은 것: v1.0 쉬운 설명본 PDF 17쪽, Notion, `README.md`(7줄), `docs/확인기록.md` 1~7장, 첫화면_구상.md에 알림·미션·미션 비교 화면 설명 없음, PRD v1.1 그림 PDF의 화면 그림에 통계 비교 카드가 없음(글로만). **PRD.md를 고치면 `docs/pdf/v1.1/pages.cjs`도 같이 고치고 PDF를 다시 만든다.**
 - **E. 서버·AI 장기 계획** — 그대로(Spring Boot·RDS·Seed·폴백, 마지막에 AI). **발표의 15주차 목표가 바로 이 서버 부분이다**(저장·조회가 Must). 스토어 심사는 받아 본 적 없음.
 - **F. 사람에게 확인받기** — 친구 질문(PRD 확인 질문 5개)과 `첫화면_구상.md` 7장 질문 4개, 교수님 피드백, PRD 1장의 본인 경험 "[ ]" 모두 미완. 연습자료 2번의 "친구에게 장표 1을 10초 보여 주고 무슨 앱인지 묻기"도 아직 안 했다.
-- **G. 깃·브랜치** — 브랜치가 **한 줄로 쌓여 있다**: `feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats`. **`origin/feat/nudge-notifications`는 `b6fccf7`에 머물러 있고**, 그 위의 PRD v1.1 커밋 2개(`fc9e035`, `1db9e5d`)는 `origin/docs/midterm-presentation`과 `origin/feat/mission-stats` 둘 다에 들어 있다. `docs/midterm-presentation`(`e9c20ef`, 발표 자료만)은 `1db9e5d`에서 갈라진 곁가지라 다른 브랜치와 겹치는 파일이 없다. `main`은 옛 상태(`14d1ade`), **PR은 만들지 않았다**(`gh`가 없어 GitHub 웹에서 만든다). 합치는 순서는 사용자가 정한 적이 없다. 옛 브랜치(`docs/prd-v1`, `feat/ui-redesign`, `feat/coaching-card`, `feat/break-mode`, `feat/goal-and-summary`) 정리 대기. 컴퓨터 B의 로컬 `main`에 `ebe9227`이 있으나 버려도 된다.
+- **G. 깃·브랜치** — 브랜치가 **한 줄로 쌓여 있다**: `feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats`. **`origin/feat/nudge-notifications`는 `b6fccf7`에 머물러 있고**, 그 위의 PRD v1.1 커밋 2개(`fc9e035`, `1db9e5d`)는 `origin/docs/midterm-presentation`과 `origin/feat/mission-stats` 둘 다에 들어 있다. `docs/midterm-presentation`(`e9c20ef`, 발표 자료만)은 `1db9e5d`에서 갈라진 곁가지라 다른 브랜치와 겹치는 파일이 없다. `main`은 옛 상태(`14d1ade`, 2026-11-22에 `git fetch`로 확인). **PR(`gh`가 없어 GitHub 웹에서 만든다): 사용자가 "PR 만들었어요"라고 말했다 — 1단계(`feat/mission-stats` → `main`)로 이해했고 내가 직접 열어 확인하지는 못했다(저장소가 비공개로 보임). 합쳐졌는지는 모른다(원격 `main`은 아직 `14d1ade`). 2단계(`docs/midterm-presentation` → `main`)는 만들었다는 말이 없다.** 합치는 순서는 사용자가 정했다(아래 질문 2). 옛 브랜치(`docs/prd-v1`, `feat/ui-redesign`, `feat/coaching-card`, `feat/break-mode`, `feat/goal-and-summary`) 정리 대기. 컴퓨터 B의 로컬 `main`에 `ebe9227`이 있으나 버려도 된다.
 - **H. 알려진 한계** — 포모도로가 화면 밖에서 늦게 전환됨, 설정의 "기록 모두 지우기"가 진행 중 스냅샷을 안 지움, 화면 꺼짐 ③, 옛 기록의 "건너뜀"이 "미션 없음"에 섞임.
 - **I. 두 컴퓨터** — 같은 파일(특히 `CLAUDE.md`, `확인기록.md`)을 동시에 고치면 충돌한다. 작업 시작 전에 `git fetch --all`.
 - **J. 12주차 중간발표** — 자료는 푸시했고 **사용자가 장표·대본을 확인했다("괜찮아요", 11-16)**. **발표 연습·친구 확인·교수님 기준 확인은 안 했다.** 15주차 목표 문구는 PRD v1.1 요약이다. 발표 날짜는 모른다(11-22 현재 발표가 끝났는지도 모름). 장표 문구를 고치려면 `docs/발표_12주차/build.cjs`의 글을 고치고 `node docs/발표_12주차/build.cjs`.
@@ -180,7 +180,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 
 ### 결정을 기다리는 질문
 1. **다음 작업**: 15주차 서버 준비(Spring Boot API·RDS 저장·조회) / 폰에서 남은 확인(통계 카드 "건너뜀"·숫자 대조·관찰 문장, C1·C2·C6·C9·C11, 화면 꺼짐 ③) / 발표 연습 도와주기 / 기능 보강 후보(B) 중 무엇.
-2. **PR과 합치기 — 사용자가 정했다(2026-11-22)**: ① **`feat/mission-stats` → `main` PR 1개로 한 번에**(`main`이 이미 그 브랜치의 조상이라 25개 커밋이 한 번에 들어간다. `feat/session-autosave`·`feat/ignore-screen-off`·`feat/nudge-notifications`는 그 안에 들어 있어 따로 합치지 않는다. `feat/records-and-stats`는 원격에 컴퓨터 A의 "C1~C11 통과" 커밋과 그 되돌림 2개가 더 있는데 내용은 합쳐도 같아서 신경 쓰지 않아도 된다). ② **그다음 `docs/midterm-presentation` → `main` PR**(커밋 1개, 겹치는 파일 없음, 충돌 시험 통과). 합칠 때 **"Create a merge commit"을 고르고 Squash는 쓰지 않는다**(쌓인 이력을 그대로 두려고). PR은 `gh`가 없어 GitHub 웹에서 만든다(사용자가 직접). **아직 PR을 만들었는지·합쳤는지는 이 파일에 적혀 있지 않다 — 합친 뒤에 사용자에게 확인하고 G를 고친다.**
+2. **PR과 합치기 — 사용자가 정했다(2026-11-22)**: ① **`feat/mission-stats` → `main` PR 1개로 한 번에**(`main`이 이미 그 브랜치의 조상이라 25개 커밋이 한 번에 들어간다. `feat/session-autosave`·`feat/ignore-screen-off`·`feat/nudge-notifications`는 그 안에 들어 있어 따로 합치지 않는다. `feat/records-and-stats`는 원격에 컴퓨터 A의 "C1~C11 통과" 커밋과 그 되돌림 2개가 더 있는데 내용은 합쳐도 같아서 신경 쓰지 않아도 된다). ② **그다음 `docs/midterm-presentation` → `main` PR**(커밋 1개, 겹치는 파일 없음, 충돌 시험 통과). 합칠 때 **"Create a merge commit"을 고르고 Squash는 쓰지 않는다**(쌓인 이력을 그대로 두려고). PR은 `gh`가 없어 GitHub 웹에서 만든다(사용자가 직접). **현황(2026-11-22): 사용자가 1단계 PR을 만들었다고 말했고, 합쳤다는 말은 없으며 원격 `main`은 아직 `14d1ade`다. 이어받으면 먼저 사용자에게 "1단계 PR을 합쳤나요? 2단계 PR은요?"를 묻고, 합쳤다면 `git fetch --all` 뒤 `main`을 받아 `flutter test` 249개를 확인한 다음 G와 9장 1번을 고친다.**
 3. 옛 브랜치 정리, 설정 톱니바퀴 위치, v1.0 쉬운 설명본 PDF·Notion·README를 v1.1에 맞출지(그대로 대기).
 
 ---
