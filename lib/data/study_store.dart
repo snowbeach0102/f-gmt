@@ -8,6 +8,7 @@ import '../models/distraction_log.dart';
 import '../models/study_memo.dart';
 import '../models/study_record.dart';
 import '../models/subject.dart';
+import 'backup.dart';
 
 /// 기록·과목·메모·설정을 한 곳에서 들고 있고, 바뀔 때마다 기기에 저장한다.
 ///
@@ -322,4 +323,123 @@ class StudyStore extends ChangeNotifier {
     _settings = _settings.copyWith(clearLastSubject: true);
     _changed();
   }
+
+  // ── 백업 ──────────────────────────────────────────
+
+  /// 지금 폰의 기록·과목·메모를 백업 파일의 글자로 만든다. 설정은 담지 않는다.
+  String exportBackup({DateTime? now}) => encodeBackup(
+    records: _records,
+    subjects: _subjects,
+    memos: _memos,
+    now: now,
+  );
+
+  /// 백업을 합치면 무엇이 더해지는지 미리 본다. 아무것도 바꾸지 않는다.
+  BackupMergeResult previewMerge(BackupContents contents) =>
+      _planMerge(contents).result;
+
+  /// 백업을 지금 폰의 기록에 합친다. 이 폰에 없는 것만 더하고, 같은 번호가 있으면
+  /// 이 폰의 것을 그대로 둔다. 같은 파일을 여러 번 합쳐도 두 번째부터는 아무것도 바뀌지 않는다.
+  BackupMergeResult mergeBackup(BackupContents contents) {
+    final plan = _planMerge(contents);
+    if (plan.result.nothingNew) return plan.result;
+    _subjects = [..._subjects, ...plan.subjects];
+    _records = [..._records, ...plan.records]
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    _memos = [..._memos, ...plan.memos]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _changed();
+    return plan.result;
+  }
+
+  _MergePlan _planMerge(BackupContents contents) {
+    // 과목: 번호가 같으면 이 폰의 것을 둔다. 번호는 다른데 이름이 같으면(대소문자 무시) 같은 과목으로
+    // 보고, 백업 기록이 이 폰의 과목을 가리키게 한다. 과목 이름이 겹치지 않는 앱의 규칙을 지키려는 것이다.
+    final subjectIds = {for (final s in _subjects) s.id};
+    final idByName = {for (final s in _subjects) s.name.toLowerCase(): s.id};
+    final remap = <String, String>{};
+    final newSubjects = <Subject>[];
+    var alreadyHad = 0;
+    for (final subject in contents.subjects) {
+      final name = subject.name.trim();
+      if (name.isEmpty) continue;
+      if (subjectIds.contains(subject.id)) {
+        alreadyHad++;
+        continue;
+      }
+      final sameName = idByName[name.toLowerCase()];
+      if (sameName != null) {
+        remap[subject.id] = sameName;
+        alreadyHad++;
+        continue;
+      }
+      newSubjects.add(subject);
+      subjectIds.add(subject.id);
+      idByName[name.toLowerCase()] = subject.id;
+    }
+
+    final recordIds = {for (final r in _records) r.id};
+    final newRecords = <StudyRecord>[];
+    for (final record in contents.records) {
+      if (!recordIds.add(record.id)) {
+        alreadyHad++;
+        continue;
+      }
+      final mapped = remap[record.subjectId];
+      newRecords.add(
+        mapped == null
+            ? record
+            : StudyRecord(
+                id: record.id,
+                startedAt: record.startedAt,
+                endedAt: record.endedAt,
+                goal: record.goal,
+                logs: record.logs,
+                breaks: record.breaks,
+                subjectId: mapped,
+                subjectName: record.subjectName,
+                goalText: record.goalText,
+              ),
+      );
+    }
+
+    final memoIds = {for (final m in _memos) m.id};
+    final newMemos = <StudyMemo>[];
+    for (final memo in contents.memos) {
+      if (memoIds.add(memo.id)) {
+        newMemos.add(memo);
+      } else {
+        alreadyHad++;
+      }
+    }
+
+    return _MergePlan(
+      records: newRecords,
+      subjects: newSubjects,
+      memos: newMemos,
+      alreadyHad: alreadyHad,
+    );
+  }
+}
+
+/// 백업을 합칠 때 새로 더할 것들. 아직 저장소에는 넣지 않은 계산 결과다.
+class _MergePlan {
+  const _MergePlan({
+    required this.records,
+    required this.subjects,
+    required this.memos,
+    required this.alreadyHad,
+  });
+
+  final List<StudyRecord> records;
+  final List<Subject> subjects;
+  final List<StudyMemo> memos;
+  final int alreadyHad;
+
+  BackupMergeResult get result => BackupMergeResult(
+    records: records.length,
+    subjects: subjects.length,
+    memos: memos.length,
+    alreadyHad: alreadyHad,
+  );
 }

@@ -5,6 +5,8 @@ import 'data/study_store.dart';
 import 'nudge/nudge_platform.dart';
 import 'nudge/nudge_scheduler.dart';
 import 'nudge/nudge_scope.dart';
+import 'platform/backup_platform.dart';
+import 'platform/backup_scope.dart';
 import 'platform/screen_events.dart';
 import 'ui/app_theme.dart';
 import 'ui/home_shell.dart';
@@ -29,23 +31,30 @@ class FocusRecoveryApp extends StatelessWidget {
   static const NudgePlatform _platform = AndroidNudgePlatform();
   static final NudgeScheduler _nudge = NudgeScheduler(platform: _platform);
 
+  /// 백업 파일 저장·불러오기. 설정 화면의 "데이터" 칸에서 쓴다.
+  static const BackupPlatform _backup = FilePickerBackupPlatform();
+
   @override
   Widget build(BuildContext context) {
     // 설정 화면에서 화면 모양을 바꾸면 바로 반영되도록 저장소를 지켜본다.
     // 설정 화면이 권한을 확인할 수 있게 알림 통로(NudgeScope)를 맨 위에 둔다.
+    // 백업 파일을 폰의 파일 창으로 내보내고 가져오는 통로(BackupScope)도 같은 자리에 둔다.
     return NudgeScope(
       platform: _platform,
-      child: ListenableBuilder(
-        listenable: store,
-        builder: (context, _) => MaterialApp(
-          title: '집중 회복',
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
-          themeMode: store.settings.themeMode,
-          home: HomeShell(
-            store: store,
-            screenEvents: _screenEvents,
-            nudge: _nudge,
+      child: BackupScope(
+        platform: _backup,
+        child: ListenableBuilder(
+          listenable: store,
+          builder: (context, _) => MaterialApp(
+            title: '집중 회복',
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: store.settings.themeMode,
+            home: HomeShell(
+              store: store,
+              screenEvents: _screenEvents,
+              nudge: _nudge,
+            ),
           ),
         ),
       ),

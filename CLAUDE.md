@@ -43,18 +43,20 @@
 | | `nudge_platform.dart` | 알림·권한·앱 앞으로 끌어오기를 실제로 하는 인터페이스 + 안드로이드 구현(`MethodChannel('f_gmt/nudge')`). 테스트는 가짜를 넣는다 |
 | | `nudge_scope.dart` | 설정 화면처럼 따로 열린 화면이 권한을 확인할 수 있게 `main.dart` 맨 위에서 감싸는 통로. 테스트에서는 감싸지 않으면 null |
 | `platform/` | `screen_events.dart` | 화면 꺼짐·켜짐·잠금 해제 신호(`ScreenEvent`). 안드로이드 `android/.../MainActivity.kt`가 `EventChannel('f_gmt/screen_events')`로 보낸다. `main.dart`만 실제 신호를 넣고 테스트는 넣지 않는다(채널이 없으면 `FlutterError`가 난다) |
-| `data/` | `study_store.dart` | 기록·과목·메모·설정 저장소(`ChangeNotifier`). `shared_preferences`에 JSON으로 저장. 진행 중 세션 스냅샷(`activeSession`)도 여기에 둔다(알림 없이 저장) |
+| | `backup_platform.dart`, `backup_scope.dart` | 백업 파일을 폰의 파일 창으로 저장·불러오는 인터페이스(`BackupPlatform`) + `file_picker` 구현. 테스트는 가짜를 넣는다. `BackupScope`는 `NudgeScope`처럼 `main.dart`가 맨 위에서 감싸고, 감싸지 않으면(테스트) 설정 화면에 백업 버튼이 나타나지 않는다 |
+| `data/` | `study_store.dart` | 기록·과목·메모·설정 저장소(`ChangeNotifier`). `shared_preferences`에 JSON으로 저장. 진행 중 세션 스냅샷(`activeSession`)도 여기에 둔다(알림 없이 저장). 백업 합치기(`previewMerge`·`mergeBackup`)·내보내기(`exportBackup`)도 여기 |
+| | `backup.dart` | **백업 파일 규칙**(순수 Dart): 만들기 `encodeBackup`, 읽기 `parseBackup`/`parseBackupBytes`(`BackupContents`, 못 읽으면 `BackupFormatException`), 합친 결과 `BackupMergeResult`, 파일 이름 `backupFileName` |
 | `stats/` | `stats_calculator.dart` | 통계 계산(화면과 분리된 순수 함수) + 관찰 문장. 복귀 미션 비교(`MissionComparison`·`MissionGroup`)와 그 관찰 문장(`missionObservation`)도 여기 |
 | `ui/` | `home_shell.dart` | 하단 탭 3개(타이머·기록·통계). 설정은 앱바 톱니바퀴 |
 | | `focus_timer_page.dart` | 타이머 화면. 세션·저장소를 이어 주는 곳 |
 | | `mission_page.dart` | **복귀 미션 화면**. 이번에 할 일을 따라 써야 닫힌다(띄어쓰기·대소문자 무시), 10초 뒤 건너뛰기, 뒤로 가기 차단 |
 | | `records_page.dart`, `record_detail_page.dart` | 기록 탭, 기록 상세 |
-| | `stats_page.dart`, `settings_page.dart` | 통계 탭(미션이 뜬 이탈이 있을 때만 "복귀 미션" 카드 `_MissionCard`), 설정 화면 |
+| | `stats_page.dart`, `settings_page.dart` | 통계 탭(미션이 뜬 이탈이 있을 때만 "복귀 미션" 카드 `_MissionCard`), 설정 화면("데이터" 칸에 백업 내보내기·불러오기·기록 모두 지우기) |
 | | `app_theme.dart` | 색·모양은 **여기 한 곳**. `AppColors`(ThemeExtension)와 라이트·다크 테마 |
 | | 그 밖 | `goal_picker`, `subject_picker`, `memo_sheet`, `reason_sheet`, `log_tile`, `summary_body`, `session_summary_dialog`, `subject_style`, `reason_style`, `empty_state` |
 | | `lib/main.dart` | `SharedPreferences`를 읽은 뒤 `StudyStore`를 만들어 앱을 띄움 |
 
-`test/` 13개 파일(총 249개), `tool/`에는 화면 그림·PDF 도구가 있다.
+`test/` 14개 파일(총 281개, `feat/backup-export` 기준), `tool/`에는 화면 그림·PDF 도구가 있다.
 
 ## 5. 도메인 규칙 (바꾸면 PRD·테스트도 같이 고친다)
 
@@ -73,13 +75,14 @@
 - **포모도로**: 화면의 250ms 갱신과 앱 복귀 시점에 `FocusSession.tick()`을 부른다. 집중이 차면 자동 휴식, 휴식이 차면 자동 집중. 수동 휴식은 "휴식 최대 시간"을 넘으면 자동 종료.
 - **통계 문구**: 확정 이탈이 3번 미만이면 관찰 문장을 만들지 않는다.
 - **통계의 복귀 미션 비교** (`StudyStats.mission`, 통계 탭 "복귀 미션" 카드): 사용자와 정한 규칙이다. ① **3분 이상 걸린 확정 이탈끼리만** 견준다. 미션은 마치는 순간 이탈이 끝나서 미션 쪽 이탈 시간이 원래 짧게 나오므로, 3분 미만 이탈이 섞이면 비교가 한쪽으로 기운다(카드에도 이 말을 적었다). ② 세 묶음으로 나눈다: **마침**(`missionDone`) / **건너뜀**(미션이 떴으나 마치지 않음, `missionShown`) / **미션 없음**(안 떴음). `missionShown`은 `beginMission()`이 켠다(마치기 전에 화면이 꺼져 닫혀도 "건너뜀"으로 센다). ③ 견주는 값은 평균 이탈 시간과 **복귀 후 집중 구간**(돌아온 뒤 다음 확정 이탈까지, 세션 종료로 끊긴 마지막 구간 제외, 구간은 `SessionSummary.afterReturnByLog`). ④ 카드는 **미션이 한 번이라도 뜬 이탈이 있을 때만** 보인다. ⑤ 관찰 문장은 "마침"과 "미션 없음" 두 묶음 모두 **잴 수 있는 복귀 후 집중이 3건 이상**일 때만 만들고, 1분 미만 차이는 "비슷했어요"로 쓴다. 효과나 원인은 단정하지 않는다(PRD "관찰·비교만"). **옛 기록의 한계**: `missionShown`이 없던 시절 기록은 `missionDone`이 true일 때만 "떴다"로 읽는다. 그래서 옛 기록에서 건너뛴 이탈은 "미션 없음"에 섞여 있다(고칠 방법 없음).
+- **백업 내보내기·불러오기** (설정 → 데이터, `lib/data/backup.dart`): 사용자와 정한 규칙이다. ① **담는 것은 기록·과목·질문 메모만**이다. 설정(알림 강도·화면 모양 등)과 진행 중 세션은 담지 않는다(알림 권한이 폰마다 달라서). ② 파일은 JSON 하나(`{"app":"f_gmt","format":1,"exportedAt":…,"records":[…],"subjects":[…],"memos":[…]}`)이고 이름은 `focus_recovery_backup_날짜_시각.json`이다. 파일 모양을 바꾸면 `backupFormat`을 올린다. 번호가 더 큰 파일은 "앱을 새로 받으세요"라고 안내하고 읽지 않는다. ③ **불러오기는 합치기만 한다**(통째로 바꾸기 없음): 이 폰에 없는 것만 더하고, **같은 번호가 있으면 이 폰의 것을 둔다.** 번호는 다른데 이름이 같은 과목(대소문자·앞뒤 공백 무시)은 한 과목으로 보고 백업 기록이 이 폰의 과목을 가리키게 한다(과목 이름이 겹치지 않는 앱의 규칙). 같은 파일을 두 번 불러와도 두 번째는 아무것도 바뀌지 않는다. **예전에 지운 기록이 파일에 있으면 다시 돌아온다**(대화창에 적어 두었다). ④ 불러오기 전에 `previewMerge`로 무엇이 더해지는지 보여 주고 물은 뒤에 합친다. 이 앱의 파일이 아니면 대화창 없이 안내한다. 항목 몇 개가 깨져 있으면 그것만 건너뛰고(수를 알려 줌) 나머지를 읽는다. ⑤ 파일 창은 `file_picker`(13.x)의 `saveFile`·`pickFile`로 연다. 불러올 파일은 종류로 거르지 않고(일부 파일 앱이 .json을 JSON으로 알려 주지 않는다) 내용으로 확인하며, 20MB를 넘으면 읽지 않는다. 파일에는 공부 기록·메모가 그대로 들어가므로 설정 화면에 그 말을 적었다(저장 위치는 사용자가 고른다).
 - 저장 키: `records_v1`, `subjects_v1`, `memos_v1`, `settings_v1`, `active_session_v1`(진행 중 세션). 읽을 수 없는 항목은 건너뛴다(앱이 멈추면 안 된다).
 
 ## 6. 자주 쓰는 명령
 
 ```bash
 flutter analyze
-flutter test                                   # 249개
+flutter test                                   # 281개 (feat/backup-export)
 SCREENSHOT_DIR=<폴더> flutter test tool/screenshots_features_test.dart   # 새 화면 그림 (기본 저장 위치는 docs/pdf/img)
 flutter test tool/screenshots_test.dart        # 타이머 단일 화면 그림(옛 PDF용, 저장소 없이 그림)
 node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용)
@@ -110,9 +113,9 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 사용자는 작업 공간을 옮겨 가며 일한다. **Claude의 기억(메모리)과 대화 기록은 컴퓨터마다 따로이고 저장소로 옮겨지지 않는다.** 그래서 이어받는 Claude가 알아야 할 것은 전부 이 저장소 안의 파일에 적어 둔다. 그 파일이 바로 이 `CLAUDE.md`(자동으로 읽힘)와 `docs/claude_memory/`(메모리 사본)이다.
 
 **시작 순서 (이어받는 Claude가 할 일)**
-1. `git fetch --all`로 브랜치를 모두 확인한 뒤 **가장 최신 브랜치**를 받는다(`git checkout <브랜치> && git pull`). 가장 최신은 `feat/mission-stats`이다(2026-11-22에 원격에 푸시했다. 옛 브랜치만 받았다면 `feat/nudge-notifications`는 `flutter test` 223개다). `docs/midterm-presentation`은 발표 자료만 든 곁가지라 이어받기에는 필요 없다(발표 자료가 필요할 때만 받는다). 브랜치는 한 줄로 쌓여 있어서(`feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats`) 맨 위 하나만 받으면 앞의 것이 모두 들어 있다. **`main`은 옛 상태(`14d1ade`)이고 아직 아무것도 합치지 않았다(2026-11-22 확인: 원격 `main`이 그대로). 사용자가 `feat/mission-stats` → `main` PR을 만들었다고 했으니, 그 PR이 합쳐졌다면 `git fetch` 뒤 `origin/main`이 `14d1ade`가 아니다. 합쳐진 것이 확인되기 전에는 `main`에서 시작하지 않는다.** 끝낼 때는 사용자가 요청하면 커밋·푸시한다(두 컴퓨터에서 동시에 같은 파일, 특히 이 `CLAUDE.md`를 고치면 충돌한다. 한 번에 한 컴퓨터에서만 작업한다).
+1. `git fetch --all`로 브랜치를 모두 확인한 뒤 **가장 최신 브랜치**를 받는다(`git checkout <브랜치> && git pull`). 원격에 푸시된 가장 최신은 `feat/mission-stats`이다(2026-11-22에 푸시. 옛 브랜치만 받았다면 `feat/nudge-notifications`는 `flutter test` 223개다). **그 위에 `feat/backup-export`(백업 내보내기·불러오기, 2026-11-23)를 만들었지만 푸시했는지는 `git fetch --all` 뒤 `git branch -r`로 확인한다**(이 항목을 쓸 때는 커밋만 했고 푸시는 안 했다). `docs/midterm-presentation`은 발표 자료만 든 곁가지라 이어받기에는 필요 없다(발표 자료가 필요할 때만 받는다). 브랜치는 한 줄로 쌓여 있어서(`feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats`) 맨 위 하나만 받으면 앞의 것이 모두 들어 있다. **`main`은 옛 상태(`14d1ade`)이고 아직 아무것도 합치지 않았다(2026-11-22 확인: 원격 `main`이 그대로). 사용자가 `feat/mission-stats` → `main` PR을 만들었다고 했으니, 그 PR이 합쳐졌다면 `git fetch` 뒤 `origin/main`이 `14d1ade`가 아니다. 합쳐진 것이 확인되기 전에는 `main`에서 시작하지 않는다.** 끝낼 때는 사용자가 요청하면 커밋·푸시한다(두 컴퓨터에서 동시에 같은 파일, 특히 이 `CLAUDE.md`를 고치면 충돌한다. 한 번에 한 컴퓨터에서만 작업한다).
 2. 이 파일을 읽는다. 특히 맨 아래 인계서 **맨 위 항목의 "미해결 목록"과 "결정 대기 질문"**.
-3. `flutter pub get`, `flutter analyze`, `flutter test`. `feat/mission-stats`에서는 **249개 통과**가 나오면 환경이 맞다. 다르면 그 차이를 먼저 사용자에게 알린다.
+3. `flutter pub get`, `flutter analyze`, `flutter test`. `feat/mission-stats`에서는 **249개**, `feat/backup-export`에서는 **281개 통과**가 나오면 환경이 맞다. 다르면 그 차이를 먼저 사용자에게 알린다.
 4. **바로 일을 시작하지 말고 사용자에게 "무엇부터 할까요?"를 묻는다.** 지금까지 해 온 일은 전부 사용자가 선택지에서 고르거나 승인한 것이다. 인계서 "결정을 기다리는 질문"에서 시작한다.
 5. (선택) 메모리 사본을 복원한다: `docs/claude_memory/README.md`. 안 해도 규칙은 이 파일로 전해진다.
 
@@ -129,7 +132,7 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 - **컴퓨터 구분 (2026-11-16)**: 컴퓨터가 둘이다. **컴퓨터 B** = 저장소 `C:\f-gmt`, Windows 사용자 `poby2` — 폰을 연결해 빌드·설치·확인한 곳이다. **컴퓨터 A** = 저장소 `C:\f_gmt\f_gmt_main`, 사용자 `poby4` — PRD v1.1을 쓴 곳이고 처음에는 폰이 연결된 적이 없었다. **2026-11-16 밤에 같은 폰을 연결해 통계 카드를 확인했다**(확인기록 8-8). 이 9장과 아래 인계서에서 "이 PC"라고 적힌 폰 관련 글은 그 이전 기록이면 컴퓨터 B를 뜻한다. 폰 확인은 폰이 연결된 컴퓨터에서 한다.
 - **폰 실기기(2026-11-16, 컴퓨터 B에서 확인함)**: Samsung SM-S938N, Android 17(API 37), USB 디버깅으로 연결하고 `flutter run -d <기기 ID> --no-pub`로 설치·실행했다. `adb`는 PATH에 없어서 `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`로 쓴다. 폰이 안 보이면: 폰의 USB 디버깅, "이 컴퓨터 허용" 창, 케이블(데이터용), USB 모드(파일 전송)를 차례로 본다. `flutter devices`에 안 보여도 `adb devices`에 있으면 연결된 것이다. 연결이 설치 순간에 끊겨 `device not found`로 실패하면 같은 명령을 다시 한다.
 - **Android 빌드 준비**: 처음 빌드할 때 Gradle이 SDK Platform 35·36·37, NDK, CMake를 자동으로 받는다(시간이 걸리고, 설치가 겹쳐 한 번 실패할 수 있으니 같은 명령을 다시 하면 된다). `flutter doctor`가 "Android licenses not accepted"라고 해도 빌드는 통과했다. **새 컴퓨터는 처음이라 더 오래 걸린다.**
-- **⚠ 폰에 이미 설치된 앱과 서명이 달라 설치가 실패할 수 있다.** 디버그 서명 키는 컴퓨터마다 다르다. 다른 컴퓨터에서 `flutter run`을 하면 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`로 막힐 수 있고, 풀려면 폰의 앱을 **지워야 하는데 그러면 폰에 저장된 공부 기록이 모두 사라진다.** 지우기 전에 반드시 사용자에게 알리고 묻는다(기록 내보내기 기능은 아직 없다). **기록을 지키는 방법(2026-11-16 밤에 컴퓨터 A에서 해 봄, 확인기록 8-8)**: 디버그 앱이라 `adb exec-out run-as com.example.f_gmt_main cat shared_prefs/FlutterSharedPreferences.xml`로 저장 데이터를 PC에 복사할 수 있다 → `adb uninstall` → 새 빌드 `adb install` → 앱을 **실행하기 전에** 그 파일을 `/data/local/tmp`에 `adb push`하고 `adb shell run-as com.example.f_gmt_main cp …`로 `shared_prefs/`에 되돌린다. Git Bash에서는 `MSYS_NO_PATHCONV=1`이 필요하다. 지우기 직전에 백업을 한 번 더 받는다(그 사이 폰에서 기록이 늘 수 있다). **현재 폰의 앱은 컴퓨터 A의 서명**이라 컴퓨터 B에서는 이 절차가 반대로 필요하다.
+- **⚠ 폰에 이미 설치된 앱과 서명이 달라 설치가 실패할 수 있다.** 디버그 서명 키는 컴퓨터마다 다르다. 다른 컴퓨터에서 `flutter run`을 하면 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`로 막힐 수 있고, 풀려면 폰의 앱을 **지워야 하는데 그러면 폰에 저장된 공부 기록이 모두 사라진다.** 지우기 전에 반드시 사용자에게 알리고 묻는다(**`feat/backup-export`부터는 앱 안에 백업 파일 내보내기·불러오기가 있다.** 앱을 지우기 전에 설정 → 데이터 → "백업 파일 내보내기"로 파일을 받아 두고, 새로 설치한 뒤 "백업 파일 불러오기"로 되돌리면 된다. 그 기능이 들어 있지 않은 옛 빌드가 폰에 깔려 있다면 아래 방법을 쓴다). **기록을 지키는 방법(2026-11-16 밤에 컴퓨터 A에서 해 봄, 확인기록 8-8)**: 디버그 앱이라 `adb exec-out run-as com.example.f_gmt_main cat shared_prefs/FlutterSharedPreferences.xml`로 저장 데이터를 PC에 복사할 수 있다 → `adb uninstall` → 새 빌드 `adb install` → 앱을 **실행하기 전에** 그 파일을 `/data/local/tmp`에 `adb push`하고 `adb shell run-as com.example.f_gmt_main cp …`로 `shared_prefs/`에 되돌린다. Git Bash에서는 `MSYS_NO_PATHCONV=1`이 필요하다. 지우기 직전에 백업을 한 번 더 받는다(그 사이 폰에서 기록이 늘 수 있다). **현재 폰의 앱은 컴퓨터 A의 서명**이라 컴퓨터 B에서는 이 절차가 반대로 필요하다.
 - **폰에서 사용자가 직접 허용해야 하는 것**(새로 설치하면 다시 해야 한다): 알림 권한(처음 공부를 시작할 때 창이 뜸), '다른 앱 위에 표시' 권한(설정에서 "알림+미션"을 고를 때 안내가 뜨고 폰 설정으로 간다). Claude는 허용할 수 없다.
 - 처음 `flutter run`에서 Windows "개발자 모드" 안내가 뜰 수 있다.
 
@@ -146,6 +149,57 @@ node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용
 ---
 
 # 인계서 (최신이 맨 위)
+
+## 2026-11-23 — 백업 파일 내보내기·불러오기 (컴퓨터 A에서)
+
+**브랜치/커밋**: 새 브랜치 **`feat/backup-export`**(`feat/mission-stats`의 `dada62f`에서 만듦, 사용자가 "새 브랜치"를 골랐다). **사용자가 요청해서 이 브랜치에 커밋 1개로 담았다(해시는 `git log --oneline -3`으로 본다). 푸시는 아직 안 했다**(사용자가 요청하지 않았다). 다른 컴퓨터에서 이어받으려면 푸시가 먼저 필요하다. 컴퓨터 구분은 9장 "환경 메모". 이 항목을 쓸 때 원격 `main`은 여전히 `14d1ade`였다(2026-11-23 `git fetch --all`로 확인) — 1단계 PR(`feat/mission-stats` → `main`)은 합쳐지지 않았다.
+
+### 이번에 한 일 (사용자와 정한 것)
+- **배경**: 12주차 중간발표가 끝났다고 사용자가 말했다(2026-11-23). 다음에 뭘 할지 물었고, 내가 "기능을 더 추가할 건 없느냐"는 물음에 **"기록 내보내기·백업을 하나만 더한다면 추천"**이라고 답했다. 이유: 폰의 앱을 다른 컴퓨터 서명으로 바꿀 때 앱 안에 내보내기가 없어서 `adb`로 저장 데이터를 손으로 복사해야 했고, 앱을 지우면 기록이 사라지는 상태였다. 사용자가 "백업 기능 먼저 만들어 줘"라고 했다.
+- **사용자가 고른 것**: ① 방법 = **`file_picker` 패키지 하나**로 저장 위치 고르기·파일 고르기("너 추천대로 해줘") ② 불러오기 = **합치기**(추천) ③ 담을 것 = **기록·과목·질문 메모**(설정은 제외, 추천) ④ **새 브랜치** `feat/backup-export`.
+- **만든 것**: `lib/data/backup.dart`(백업 파일 규칙, 순수 Dart), `lib/data/study_store.dart`(`exportBackup`·`previewMerge`·`mergeBackup`), `lib/platform/backup_platform.dart`·`backup_scope.dart`(파일 창 통로, `main.dart`가 감쌈), 설정 화면 "데이터" 칸의 두 버튼과 흐름(`lib/ui/settings_page.dart`), `test/backup_test.dart`. 동작은 5장 "백업 내보내기·불러오기". `pubspec.yaml`에 `file_picker: ^13.4.1`(설치된 것은 13.4.1)을 더했고, 다른 패키지 버전은 바뀌지 않았다(`pubspec.lock`에 새 패키지 13개만 추가). `macos/Flutter/GeneratedPluginRegistrant.swift`가 2줄 바뀌었다(패키지를 더하면 생기는 생성 파일 변경, 정상).
+- 문서: CLAUDE.md(코드 지도·5장·6장·9장·이 항목), `docs/확인기록.md` 8-9(폰에서 확인할 순서 8단계, 결과 칸은 모두 "미실행"). **PRD v1.1과 그림 PDF에는 반영하지 않았다**(아래 D).
+
+### 검증한 것 / 못한 것
+- `flutter analyze` 이상 없음, `flutter test` **281개 통과**(기존 249 + 새 32: 파일 만들기·읽기 8, 합치기 11, 설정 화면 흐름 13). 이 PC에서 직접 돌렸다. **합치기 규칙을 일부러 망가뜨려서 테스트 5개가 실패하는 것을 확인한 뒤 되돌렸다.**
+- 안드로이드 빌드(`flutter build apk --debug`): **성공**(`build\app\outputs\flutter-apk\app-debug.apk`, 처음이라 Gradle에 557초 걸렸다). `file_picker`를 더하면서 `flutter pub add`가 "Windows 개발자 모드를 켜라"는 안내를 냈지만 이 PC에서는 빌드가 막히지 않았다. **이 APK를 폰에 설치하거나 실행해 보지는 않았다**(폰이 연결돼 있지 않았다).
+- **폰에서는 하나도 확인하지 않았다.** 이 컴퓨터(A)에 폰이 연결돼 있지 않았다(`adb devices` 목록이 비었다). PC 테스트는 폰의 파일 창(저장 위치 고르기·파일 고르기)을 **가짜로 대신**했으므로, 실제 파일 창이 뜨는지·저장이 되는지·파일이 읽히는지는 **확인되지 않았다.** 확인 순서는 `docs/확인기록.md` 8-9 표.
+- `file_picker` 13.x는 제가 알던 옛 버전(8~10)과 사용법이 달라서(`FilePicker.saveFile`·`FilePicker.pickFile`이 정적 함수, 읽기는 `PlatformFile.readAsBytes()`) **설치된 패키지 소스에서 직접 확인하고** 썼다. 안드로이드에서 `saveFile`이 실제로 어떻게 동작하는지는 문서(저장 위치 고르는 창을 열고 `Uri`를 돌려줌)로만 확인했다.
+
+### 내가 사용자에게 묻지 않고 정한 것 (틀렸으면 말해 주세요 — 결정 대기 질문 4)
+- **파일 이름**은 영문 `focus_recovery_backup_2026-11-23_2130.json`(파일 앱마다 한글 이름을 다르게 다룰 수 있어서).
+- **불러오기 전에 대화창으로 개수를 보여 주고 묻는다.** 이미 모두 있으면 대화창 없이 "더할 게 없어요"만 알린다. 이 앱의 파일이 아니면 대화창 없이 안내한다.
+- **번호가 다르고 이름이 같은 과목은 한 과목으로 합친다**(대소문자·공백 무시). 과목 이름이 겹치지 않는 앱의 규칙을 지키려는 것이다.
+- **지운 기록이 파일에 있으면 다시 돌아온다**(합치기라서 피할 수 없고, 대화창에 적어 두었다).
+- 20MB가 넘는 파일은 읽지 않는다(몇 년 치 기록도 1MB 안쪽이라는 내 어림. 실제 크기는 재 보지 않았다).
+- 설정 화면 안내 글: "백업 파일에는 공부 기록·과목·질문 메모가 그대로 들어가니, 저장할 곳을 잘 골라 주세요."(백업 통로가 있을 때만 보인다)
+
+### 미해결 목록 (앞 항목을 이어받음. 상세는 아래 "2026-11-15 (보강)" 항목)
+- **A. 의식적 복귀 장치** — 1차(알림)·2차(미션) 구현·폰 확인 완료, 통계 비교는 구현(표시·"마침" 증가는 폰에서 통과). 남은 것: ② 알림 문구를 폰에서 보고 고치기, ③ 미션 화면에서 다시 나가면 어떻게 할지(사용자에게 물은 적 없음), ④ 질문 메모 연결·첫 할 일 고르기 같은 다른 미션(고른 적 없음), ⑤ 폰에서 못 본 항목(확인기록 8-6·8-7), ⑥ 통계 비교 카드의 숫자 대조·"건너뜀"·관찰 문장.
+- **C. 폰 실기기 확인** — C1·C2·C6·C9·C11은 폰에서 안 했다. 화면 꺼짐 ③은 포그라운드 서비스를 켠 상태에서 다시 해 보지 않았다. 3시간 자동 종료·휴식 중 종료, 알림 도착 시각, 권한 거절·권한 없음, 통계·포모도로·질문 메모·설정 화면의 폰 확인 기록 없음. **새: 백업 내보내기·불러오기의 폰 확인 전부(확인기록 8-9).** 폰의 앱은 컴퓨터 A 서명이다(컴퓨터 B에서 설치하면 9장의 서명 절차가 반대로 필요). **새 빌드를 폰에 올리는 방법**: 폰의 앱이 컴퓨터 A 서명이라 이 컴퓨터에서는 그냥 `flutter run -d <기기>`로 덮어 설치된다(기록은 그대로).
+- **B. 기능 보강 후보** — ~~기록 내보내기·백업~~ 은 **구현함(폰 미확인)**. 사용자가 고른 적 없는 나머지: 공부 시작 알림·주간 돌아보기·D-day·사용자 정의 이유, 사유 시트 목록이 길어 마지막 항목이 안 보일 수 있음.
+- **D. 문서가 코드와 어긋남** — PRD v1.1과 PRD v1.1 그림 PDF는 통계 비교까지만 반영했다. **백업 기능은 PRD에도 PDF에도 없다**(PRD 어디에도 "내보내기"·"백업"이라는 말이 없어 범위 표에 한 줄 더할지 사용자에게 묻지 않았다). 남은 것: v1.0 쉬운 설명본 PDF 17쪽, Notion, `README.md`(7줄), `docs/확인기록.md` 1~7장, 첫화면_구상.md에 알림·미션·미션 비교·백업 화면 설명 없음, PRD v1.1 그림 PDF의 화면 그림에 통계 비교 카드와 백업 버튼이 없음. **PRD.md를 고치면 `docs/pdf/v1.1/pages.cjs`도 같이 고치고 PDF를 다시 만든다.**
+- **E. 서버·AI 장기 계획** — 그대로(Spring Boot·RDS·Seed·폴백, 마지막에 AI). **발표의 15주차 목표가 이 서버 부분이다**(저장·조회가 Must). 이번 백업 파일의 JSON 모양(기록 `id` = 중복 방지 키)은 나중에 서버로 올리는 모양의 출발점으로 쓸 수 있다(제안, 확정 아님). 스토어 심사(`SYSTEM_ALERT_WINDOW`, `specialUse` 포그라운드 서비스)는 받아 본 적 없음.
+- **F. 사람에게 확인받기** — 친구 질문(PRD 확인 질문 5개)과 `첫화면_구상.md` 7장 질문 4개, 교수님 피드백, PRD 1장의 본인 경험 "[ ]" 모두 미완. 발표 후 **"아직 피드백 없었다"고 사용자가 말했다**(2026-11-23). 연습자료 2번의 "친구에게 장표 1을 10초 보여 주고 무슨 앱인지 묻기"도 안 했다.
+- **G. 깃·브랜치** — 브랜치가 **한 줄로 쌓여 있다**: `feat/records-and-stats` → `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications` → `feat/mission-stats` → **`feat/backup-export`(새, 커밋했고 푸시는 안 해서 이 PC에만 있음)**. `docs/midterm-presentation`(`e9c20ef`, 발표 자료만)은 `1db9e5d`에서 갈라진 곁가지. **`main`은 옛 상태(`14d1ade`, 2026-11-23 `git fetch`로 확인)이다. 사용자가 1단계 PR(`feat/mission-stats` → `main`)을 만들었다고 했으나 합쳤다는 말은 없고, 2단계 PR(`docs/midterm-presentation` → `main`)은 만들었다는 말이 없다.** `feat/backup-export`를 어떻게 할지(1단계 PR이 합쳐진 뒤 `main`으로 새 PR, 또는 1단계 PR에 쌓기)는 사용자가 정한 적이 없다 — 1단계 PR에 새 커밋을 얹지 않으려고 새 브랜치를 골랐다. 합칠 때는 "Create a merge commit"(Squash 안 함). 옛 브랜치(`docs/prd-v1`, `feat/ui-redesign`, `feat/coaching-card`, `feat/break-mode`, `feat/goal-and-summary`) 정리 대기. 컴퓨터 B의 로컬 `main`에 `ebe9227`이 있으나 버려도 된다.
+- **H. 알려진 한계** — 포모도로가 화면 밖에서 늦게 전환됨, 설정의 "기록 모두 지우기"가 진행 중 스냅샷을 안 지움, 화면 꺼짐 ③, 옛 기록의 "건너뜀"이 "미션 없음"에 섞임. **새(백업)**: 불러오기는 **합치기만** 있고 "통째로 바꾸기"가 없다(새 폰에 옮기려면 빈 앱에 합치면 된다). 설정(알림 강도 등)과 진행 중 세션은 백업에 안 들어간다. 백업 파일은 암호화하지 않은 평문 JSON이다(저장 위치는 사용자가 고른다). 같은 기록을 두 폰에서 따로 고친 경우(사유 변경 등)는 "이 폰 것을 남김"이라 합쳐지지 않는다.
+- **I. 두 컴퓨터** — 같은 파일(특히 `CLAUDE.md`, `확인기록.md`)을 동시에 고치면 충돌한다. 작업 시작 전에 `git fetch --all`.
+- **J. 12주차 중간발표** — **발표는 끝났다**(사용자가 2026-11-23에 말함). 장표·대본은 `docs/midterm-presentation` 브랜치에 있다. 교수님 피드백은 아직 없었다고 한다. 15주차 목표 문구는 PRD v1.1 요약이다.
+
+### 주의할 점
+- 현재 폴더는 **`feat/backup-export`** 이고 발표 자료(`docs/발표_12주차/`)는 이 브랜치에 없다. 앞 항목들의 주의사항(`NudgeScheduler.delays`·통계는 확정 이탈만·커밋에서 사용자의 추적 안 되는 4개 제외·폰 데이터 백업 폴더(`C:\Users\poby4\f_gmt_phone_backup_2026-11-16\`, 저장소 밖)는 커밋 금지·`screenEvents`/`nudge`/`BackupScope`는 `main.dart`만)는 그대로다.
+- 커밋할 때 `macos/Flutter/GeneratedPluginRegistrant.swift`(생성 파일, 이번 패키지 때문에 바뀜)는 같이 담는다. `pubspec.lock`도 같이.
+- **`dart format`을 설정 화면에 돌리면 기존 코드(`_MissionPermissionNote`)의 줄 모양이 바뀐다.** 이번에 그 두 곳은 원래대로 돌려 두었다. 이 파일에 포맷을 돌릴 때는 `git diff`로 내 변경이 아닌 곳이 같이 바뀌지 않았는지 본다.
+- 커밋·푸시는 사용자가 요청할 때만 한다.
+
+### 결정을 기다리는 질문
+1. **푸시**: 커밋한 백업 기능(`feat/backup-export`)을 언제 푸시할지.
+2. **폰 확인**: 폰을 이 컴퓨터에 연결해 새 빌드를 설치하고 확인기록 8-9 순서대로 해 볼지(설치는 이 컴퓨터의 서명과 같아서 기록이 안 지워진다).
+3. **다음 작업**: 15주차 서버 준비(Spring Boot API·RDS) / 폰에서 남은 확인 / 기능 보강 후보(B) 중 무엇.
+4. 내가 정한 것(위 "내가 사용자에게 묻지 않고 정한 것") 중 고칠 것, 그리고 백업 기능을 **PRD v1.1에 한 줄 더할지**.
+5. 1단계·2단계 PR을 합쳤는지(합쳤다면 `git fetch --all` 뒤 `main`을 받아 `flutter test`를 확인하고 G와 9장 1번을 고친다), 옛 브랜치 정리, 설정 톱니바퀴 위치, v1.0 쉬운 설명본 PDF·Notion·README를 v1.1에 맞출지(그대로 대기).
+
+---
 
 ## 2026-11-22 — 밀려 있던 변경을 커밋·푸시 (통계 비교 + 문서 + 인계서) (컴퓨터 A에서)
 

@@ -1,11 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import '../data/backup.dart';
 import '../data/study_store.dart';
 import '../models/app_settings.dart';
 import '../models/nudge_level.dart';
 import '../models/subject.dart';
 import '../nudge/nudge_platform.dart';
 import '../nudge/nudge_scope.dart';
+import '../platform/backup_platform.dart';
+import '../platform/backup_scope.dart';
 import 'app_theme.dart';
 import 'goal_picker.dart';
 import 'subject_picker.dart';
@@ -136,8 +142,112 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
+  /// "기록 3개, 질문 메모 2개"처럼 0개가 아닌 것만 이어서 적는다.
+  static String _countsText({
+    int records = 0,
+    int subjects = 0,
+    int memos = 0,
+  }) {
+    final parts = [
+      if (records > 0) '기록 $records개',
+      if (subjects > 0) '과목 $subjects개',
+      if (memos > 0) '질문 메모 $memos개',
+    ];
+    return parts.join(', ');
+  }
+
+  static String _dateTimeText(DateTime t) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+  }
+
+  /// 기록·과목·질문 메모를 파일로 저장한다. 저장 위치는 사용자가 폰의 파일 창에서 고른다.
+  Future<void> _exportBackup(
+    BuildContext context,
+    BackupPlatform backup,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+
+    if (store.records.isEmpty &&
+        store.subjects.isEmpty &&
+        store.memos.isEmpty) {
+      say('내보낼 기록이 아직 없어요.');
+      return;
+    }
+    final now = DateTime.now();
+    final bytes = Uint8List.fromList(utf8.encode(store.exportBackup(now: now)));
+    try {
+      final saved = await backup.saveFile(
+        fileName: backupFileName(now),
+        bytes: bytes,
+      );
+      if (!saved) return;
+    } catch (_) {
+      say('백업 파일을 저장하지 못했어요. 저장 공간을 확인하고 다시 해 보세요.');
+      return;
+    }
+    say(
+      '백업 파일을 저장했어요. ${_countsText(records: store.records.length, subjects: store.subjects.length, memos: store.memos.length)}가 들어 있어요.',
+    );
+  }
+
+  /// 백업 파일을 골라 이 폰에 없는 것만 더한다. 더하기 전에 무엇이 더해지는지 보여 주고 묻는다.
+  Future<void> _importBackup(
+    BuildContext context,
+    BackupPlatform backup,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+
+    final BackupContents contents;
+    try {
+      final bytes = await backup.pickFile();
+      if (bytes == null) return;
+      contents = parseBackupBytes(bytes);
+    } on BackupFormatException catch (e) {
+      say(e.message);
+      return;
+    } catch (_) {
+      say('파일을 읽지 못했어요. 다시 해 보세요.');
+      return;
+    }
+
+    final preview = store.previewMerge(contents);
+    if (preview.nothingNew) {
+      say(
+        contents.isEmpty && contents.skipped == 0
+            ? '이 백업 파일에는 기록이 없어요.'
+            : '이미 이 폰에 모두 있어서 더할 게 없어요.',
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    final made = contents.exportedAt;
+    final ok = await _confirm(
+      context,
+      title: '백업을 불러올까요?',
+      content:
+          '${_countsText(records: preview.records, subjects: preview.subjects, memos: preview.memos)}를 더해요.\n'
+          '이 폰에 이미 있는 것은 그대로 둬요. 예전에 지운 기록이 파일에 있으면 다시 돌아와요.'
+          '${contents.skipped > 0 ? '\n읽을 수 없는 항목 ${contents.skipped}개는 건너뛰어요.' : ''}'
+          '${made != null ? '\n\n파일을 만든 때: ${_dateTimeText(made)}' : ''}',
+      action: '불러오기',
+    );
+    if (!ok) return;
+    final result = store.mergeBackup(contents);
+    say(
+      '${_countsText(records: result.records, subjects: result.subjects, memos: result.memos)}를 더했어요.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final backup = BackupScope.maybeOf(context);
     return Scaffold(
       appBar: AppBar(title: const Text('설정')),
       body: SafeArea(
@@ -332,17 +442,36 @@ class SettingsPage extends StatelessWidget {
                     ),
                     _Section(
                       title: '데이터',
-                      caption: '기록은 이 폰 안에만 저장돼요.',
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.of(context).away,
+                      caption: backup == null
+                          ? '기록은 이 폰 안에만 저장돼요.'
+                          : '기록은 이 폰 안에만 저장돼요. 백업 파일에는 공부 기록·과목·질문 메모가 '
+                                '그대로 들어가니, 저장할 곳을 잘 골라 주세요.',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (backup != null) ...[
+                            OutlinedButton.icon(
+                              onPressed: () => _exportBackup(context, backup),
+                              icon: const Icon(Icons.save_alt_outlined),
+                              label: const Text('백업 파일 내보내기'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: () => _importBackup(context, backup),
+                              icon: const Icon(Icons.file_open_outlined),
+                              label: const Text('백업 파일 불러오기'),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.of(context).away,
+                            ),
+                            onPressed: () => _clearAll(context),
+                            icon: const Icon(Icons.delete_sweep_outlined),
+                            label: const Text('기록 모두 지우기'),
                           ),
-                          onPressed: () => _clearAll(context),
-                          icon: const Icon(Icons.delete_sweep_outlined),
-                          label: const Text('기록 모두 지우기'),
-                        ),
+                        ],
                       ),
                     ),
                   ],
