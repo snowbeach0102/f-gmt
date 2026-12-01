@@ -17,3 +17,5 @@ metadata:
 **How to apply**: 항목에는 날짜·브랜치·커밋, 한 일, 검증한 것과 **검증하지 못한 것**, 미해결 목록, 주의할 점, 사용자 결정 대기 질문을 넣는다. 거짓 없이 쓴다(폰에서 안 본 것은 미확인). 다른 공간에서 보려면 커밋·푸시가 필요하지만, 커밋은 사용자가 요청할 때만 한다. 규칙 전문은 CLAUDE.md 3장에 있다. 
 
 **다른 컴퓨터**: 메모리는 컴퓨터마다 따로라서 이 폴더의 파일을 저장소 `docs/claude_memory/`에 사본으로 두었다(2026-11-15, 노트북 이어받기용, 복원법은 그 폴더 README). 메모리를 고치면 사본도 다시 복사한다. 이어받기 순서는 CLAUDE.md 9장. 관련: [[focus-recovery-app-rules]], [[next-conscious-return-nudge]]
+
+**현황을 말하기 전에 모든 원격 브랜치를 본다** (2026-11-16 실수에서): 현재 브랜치의 ahead/behind만 보고 "새 커밋 없음"이라고 답했다가, 다른 컴퓨터가 `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications`를 푸시해 둔 것을 놓쳤다. 상태·다음 할 일을 답하기 전에 `git fetch --all`과 `git branch -a -vv`, `git log --all --oneline`으로 다른 브랜치를 먼저 보고, 가장 최신 브랜치의 CLAUDE.md 인계서를 읽는다. 사용자 말(예: "전부 통과")을 문서에 쓰기 전에 그쪽 폰 기록과 맞는지도 대조한다.
