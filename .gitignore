@@ -49,3 +49,14 @@ app.*.map.json
 
 # 검수 워크플로우 기록. 요청 원문이 그대로 들어 있어 올리지 않는다.
 /.workflow/
+
+# 서버(server/). 저장소가 공개라서 빌드 결과, PC 시험용 DB, 비밀값 파일은 올리지 않는다.
+server/build/
+server/.gradle/
+server/data/
+server/.env
+*.mv.db
+*.trace.db
+application-local.*
+*.pem
+*.ppk

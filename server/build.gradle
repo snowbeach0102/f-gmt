@@ -1,0 +1,51 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.1'
+}
+
+group = 'com.fgmt'
+version = '0.1.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Spring Boot 4.1.1 이 정해 둔 라이브러리 버전 묶음을 그대로 써요.
+    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+
+    // DB 드라이버: PC 시험용 H2 와 RDS 용 MySQL 이 둘 다 JAR 에 들어가요.
+    runtimeOnly 'com.h2database:h2'
+    runtimeOnly 'com.mysql:mysql-connector-j'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-jdbc-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Java 17 은 Windows 에서 기본 글자 방식이 UTF-8 이 아니라서 직접 정해요.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// 결과물은 실행 JAR 하나예요: build/libs/focus-server.jar
+tasks.named('bootJar') {
+    archiveFileName = 'focus-server.jar'
+}
+
+tasks.named('jar') {
+    enabled = false
+}
