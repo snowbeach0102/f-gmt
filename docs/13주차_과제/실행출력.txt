@@ -1,0 +1,130 @@
+13주차 과제 실행 출력 (실행일 2026-11-30, Windows PC. 긴 폴더 경로를 줄였고, 실패 출력의 스택 줄과 반복 안내 줄은 뺐음)
+Flutter 3.47.2 • channel stable • https://github.com/flutter/flutter.git
+
+========== 1) C4 위젯 테스트 2개, 원본 코드
+$ flutter test test/reason_sheet_dismiss_test.dart -r expanded
+00:00 +0: loading test/reason_sheet_dismiss_test.dart
+00:00 +0: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4)
+00:03 +1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+00:06 +2: All tests passed!
+종료 코드: 0
+
+========== 2) 기존 단위 테스트, 원본 코드
+$ flutter test test/focus_session_test.dart --plain-name "사유를 고르지 않고 넘기면 미선택(미확정)으로 남는다 (AC 2)" -r expanded
+00:00 +0: loading test/focus_session_test.dart
+00:00 +0: 이탈 사유 사유를 고르지 않고 넘기면 미선택(미확정)으로 남는다 (AC 2)
+00:00 +1: All tests passed!
+종료 코드: 0
+
+========== 3) 가짜 버그 A: 시트를 고르지 않고 닫으면 기록을 지움 (복사본에서만)
+lib/ui/focus_timer_page.dart 409행: _session.skipReason(log: log);  ->  _session.removeLog(log);
+
+---- 3-1) 위젯 테스트 (둘 다 실패해야 함)
+00:00 +0: loading <복사본>/test/reason_sheet_dismiss_test.dart
+00:00 +0: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: an object with length of <1>
+  Actual: []
+   Which: has length of <0>
+
+When the exception was thrown, this was the stack:
+(스택 줄 생략)
+This was caught by the test expectation on the following line:
+  <복사본>/test/reason_sheet_dismiss_test.dart line 59
+00:03 +0 -1: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4) [E]
+  Test failed. See exception logs above.
+  The test description was: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4)
+  
+00:03 +0 -1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: an object with length of <1>
+  Actual: []
+   Which: has length of <0>
+
+When the exception was thrown, this was the stack:
+(스택 줄 생략)
+This was caught by the test expectation on the following line:
+  <복사본>/test/reason_sheet_dismiss_test.dart line 119
+00:05 +0 -2: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4) [E]
+  Test failed. See exception logs above.
+  The test description was: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+  
+00:05 +0 -2: Some tests failed.
+종료 코드: 1
+
+---- 3-2) 같은 가짜 버그에서 기존 단위 테스트
+00:00 +0: loading <복사본>/test/focus_session_test.dart
+00:00 +0: 이탈 사유 사유를 고르지 않고 넘기면 미선택(미확정)으로 남는다 (AC 2)
+00:00 +1: All tests passed!
+종료 코드: 0
+
+========== 4) 가짜 버그 B: 공부를 끝내도 기록을 저장하지 않음 (복사본에서만)
+lib/ui/focus_timer_page.dart 324행: if (record != null) _store?.upsertRecord(record);  ->  if (record != null) {}
+
+---- 4-1) 위젯 테스트 (저장을 보는 둘째만 실패해야 함)
+00:00 +0: loading <복사본>/test/reason_sheet_dismiss_test.dart
+00:00 +0: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4)
+00:03 +1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: an object with length of <1>
+  Actual: []
+   Which: has length of <0>
+
+When the exception was thrown, this was the stack:
+(스택 줄 생략)
+This was caught by the test expectation on the following line:
+  <복사본>/test/reason_sheet_dismiss_test.dart line 116
+00:06 +1 -1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4) [E]
+  Test failed. See exception logs above.
+  The test description was: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+  
+00:06 +1 -1: Some tests failed.
+종료 코드: 1
+
+========== 5) 가짜 버그 C: 저장할 때 이유를 빠뜨림 (복사본에서만)
+lib/models/distraction_log.dart 47행: 'reason': reason.code,  ->  (줄을 지움)
+
+---- 5-1) 위젯 테스트 (둘째가 실패해야 함)
+00:00 +0: loading <복사본>/test/reason_sheet_dismiss_test.dart
+00:00 +0: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4)
+00:03 +1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: 'unselected'
+  Actual: <null>
+   Which: not an <Instance of 'String'>
+
+When the exception was thrown, this was the stack:
+(스택 줄 생략)
+This was caught by the test expectation on the following line:
+  <복사본>/test/reason_sheet_dismiss_test.dart line 121
+00:06 +1 -1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4) [E]
+  Test failed. See exception logs above.
+  The test description was: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+  
+00:07 +1 -1: Some tests failed.
+종료 코드: 1
+
+---- 5-2) 비교: 같은 가짜 버그에서, "저장한 글자" 검사 10줄을 뺀 테스트 (복사본에서만)
+(통과해 버리면 그 검사가 꼭 필요하다는 뜻)
+00:00 +0: loading <복사본>/test/reason_sheet_dismiss_test.dart
+00:00 +0: 이유 시트 바깥을 눌러 닫으면 "미선택"으로 남고 미확정으로 센다 (C4)
+00:03 +1: 닫아서 남은 "미선택"은 공부를 끝내 저장한 뒤 다시 읽어도 그대로다 (C4)
+00:04 +2: All tests passed!
+종료 코드: 0
+
+========== 6) 전체 검사, 원본 코드
+
+$ flutter analyze
+Analyzing f_gmt_main...                                         
+No issues found! (ran in 79.1s)
+종료 코드: 0
+
+$ flutter test   (마지막 3줄)
+01:00 +281: test/app_flow_test.dart: 작은 폰 화면(360x640) 세 탭과 설정이 넘치지 않는다 (dark)
+01:01 +282: test/app_flow_test.dart: 작은 폰 화면(360x640) 기록 상세 화면도 넘치지 않는다
+01:01 +283: All tests passed!
+종료 코드: 0
