@@ -12,7 +12,7 @@
 - **방향**: 이탈을 비난하지 않고 **회복(얼마나 빨리 돌아왔나)** 을 중심에 둔다. 나중에 Spring Boot 서버·RDS 통계, AI 코칭을 붙일 예정이다(아직 없음. 지금의 "이유별 제안 카드"는 AI가 아니라 규칙 기반이다).
 - **지금 가장 큰 관심사는 "앱 기능 보강"이다.** 사용자가 "너무 단조롭다 / 할 게 너무 없다 / 기능이 조금 빈약하다"고 여러 번 말했고, 그래서 기록·통계·과목·메모·포모도로·설정을 더했고, 그 뒤 진행 중 세션 복구, 화면 꺼짐 제외, **의식적 복귀 장치(이탈 질문 알림과 3분 복귀 미션)** 까지 만들어 폰에서 확인했다. 서버·AI는 장기 목표로 남아 있다. 무엇이 아직 안 풀렸는지는 맨 아래 인계서 맨 위 항목의 "미해결 목록"에 전부 적어 두었다.
 - **환경**: Flutter 3.47.2 (`C:\flutter`), Material 3, Windows. 학생 프로젝트라 문서는 쉬운 한국어로 쓴다.
-- **문서**: `docs/PRD.md`(PRD v1.1, 2026-11-16), `docs/첫화면_구상.md`, `docs/확인기록.md`, `docs/의식적_복귀_장치_설계.md`(다음에 할 일의 설계 메모), `docs/claude_memory/`(Claude 메모리 사본, 노트북 이어받기용), **12주차 중간발표 자료**(`docs/발표_12주차/`: 장표 PNG 2장·`대본.md`·`연습자료.md`, 다시 만드는 법은 `build.cjs`), **13주차 과제 제출 문서**(`docs/13주차_과제/`: 테스트 범위·AAA를 C4 사례에 적용), 쉬운 설명본 PDF(`docs/집중회복_PRD_v1.0_쉬운설명본.pdf`, 만드는 법은 `docs/pdf/README.md`), **PRD v1.1 그림 PDF 12쪽**(`docs/집중회복_PRD_v1.1.pdf`, 만드는 법은 `docs/pdf/v1.1/README.md`, 화면 그림은 웹 캡처·PC 그림이고 폰 캡처는 없음).
+- **문서**: `docs/PRD.md`(PRD v1.1, 2026-11-16), `docs/첫화면_구상.md`, `docs/확인기록.md`, `docs/의식적_복귀_장치_설계.md`(다음에 할 일의 설계 메모), `docs/claude_memory/`(Claude 메모리 사본, 노트북 이어받기용), **12주차 중간발표 자료**(`docs/발표_12주차/`: 장표 PNG 2장·`대본.md`·`연습자료.md`, 다시 만드는 법은 `build.cjs`), **13주차 과제 제출 문서**(`과제/13주차/`: 테스트 범위·AAA를 C4 사례에 적용. 채점 안내가 이 경로를 요구해 2026-12-01에 `docs/13주차_과제/`에서 옮겼다), 쉬운 설명본 PDF(`docs/집중회복_PRD_v1.0_쉬운설명본.pdf`, 만드는 법은 `docs/pdf/README.md`), **PRD v1.1 그림 PDF 12쪽**(`docs/집중회복_PRD_v1.1.pdf`, 만드는 법은 `docs/pdf/v1.1/README.md`, 화면 그림은 웹 캡처·PC 그림이고 폰 캡처는 없음).
 
 ## 2. 사용자가 정한 작업 규칙 (꼭 지킬 것)
 
@@ -87,7 +87,7 @@
 ```bash
 flutter analyze
 flutter test                                   # 283개 (feat/agent-workflow)
-flutter test tool/screenshots_c4_test.dart     # 13주차 C4 닫기 전·후 그림 (docs/13주차_과제/img 의 제출 그림을 덮어쓴다. SCREENSHOT_DIR 로 바꿀 수 있다)
+flutter test tool/screenshots_c4_test.dart     # 13주차 C4 닫기 전·후 그림 (과제/13주차/img 의 제출 그림을 덮어쓴다. SCREENSHOT_DIR 로 바꿀 수 있다)
 SCREENSHOT_DIR=<폴더> flutter test tool/screenshots_features_test.dart   # 새 화면 그림 (기본 저장 위치는 docs/pdf/img)
 flutter test tool/screenshots_test.dart        # 타이머 단일 화면 그림(옛 PDF용, 저장소 없이 그림)
 node tool/print-pdf.js 입력.html 출력.pdf       # PDF 만들기 (Edge 사용)

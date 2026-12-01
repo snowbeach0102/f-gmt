@@ -4,7 +4,7 @@
 //   flutter test tool/screenshots_c4_test.dart
 //
 // 실제 폰에서 찍은 화면이 아니라 PC 에서 그린 화면이다.
-// 기본 저장 위치는 docs/13주차_과제/img (SCREENSHOT_DIR 로 바꿀 수 있다).
+// 기본 저장 위치는 과제/13주차/img (SCREENSHOT_DIR 로 바꿀 수 있다).
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -16,7 +16,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final _outDir = Platform.environment['SCREENSHOT_DIR'] ?? 'docs/13주차_과제/img';
+final _outDir = Platform.environment['SCREENSHOT_DIR'] ?? '과제/13주차/img';
 const _family = 'Malgun';
 
 Future<void> _loadFont(String family, List<String> paths) async {
