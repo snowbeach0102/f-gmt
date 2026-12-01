@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/workflow.cjs", "prompt"],
+            "timeout": 60,
+            "statusMessage": "검수 파일 만드는 중"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/workflow.cjs", "stop"],
+            "timeout": 1260,
+            "statusMessage": "검수 파일로 판정하는 중"
+          }
+        ]
+      }
+    ]
+  }
+}

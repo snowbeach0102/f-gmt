@@ -1,0 +1,3 @@
+- [작업 끝나면 CLAUDE.md에 인계서](handoff-in-claude-md.md) — 인계서 맨 위 항목에 "해결되지 않은 것 전부"를 담는다 (한 일·서버/AI만 적으면 안 됨)
+- [집중 회복 앱 상시 규칙](focus-recovery-app-rules.md) — 애매하면 질문, 커밋은 요청 시에만, 화사하지 않은 디자인, 비난 없는 문구
+- [의식적 복귀 장치(알림+3분 미션)](next-conscious-return-nudge.md) — 2026-11-16에 만들어 폰에서 확인함. 통계 비교는 feat/mission-stats에서 구현(폰에서 표시·마침 증가 확인), PRD v1.1 문서·PDF 완료. 남은 일: 폰 확인 등 (설계는 docs/의식적_복귀_장치_설계.md)

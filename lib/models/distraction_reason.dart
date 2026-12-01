@@ -26,6 +26,14 @@ enum DistractionReason {
   final String label;
   final ReasonCategory category;
 
+  /// 저장된 코드를 사유로 되돌린다. 모르는 코드(옛 버전 등)는 미선택으로 본다.
+  static DistractionReason fromCode(String? code) {
+    return values.firstWhere(
+      (reason) => reason.code == code,
+      orElse: () => unselected,
+    );
+  }
+
   /// 사유 선택 화면에 보여 줄 목록 (미선택 제외).
   static List<DistractionReason> get choices =>
       values.where((reason) => reason != unselected).toList();
