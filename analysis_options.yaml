@@ -8,3 +8,5 @@ analyzer:
     - web/**
     - macos/**
     - linux/**
+    # 다른 저장소(flutter-study)에서 가져온 수업 실습 폴더라 앱 검사에서 뺀다.
+    - flutter-study/**
