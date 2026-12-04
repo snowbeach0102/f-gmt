@@ -44,9 +44,14 @@ class MissionPage extends StatefulWidget {
   State<MissionPage> createState() => _MissionPageState();
 }
 
-class _MissionPageState extends State<MissionPage> {
+class _MissionPageState extends State<MissionPage> with WidgetsBindingObserver {
+  /// 앱이 앞으로 온 뒤 키보드를 부르기까지 기다리는 시간.
+  static const Duration _keyboardDelay = Duration(milliseconds: 300);
+
   final TextEditingController _controller = TextEditingController();
+  final FocusNode _fieldFocus = FocusNode();
   Timer? _skipTimer;
+  Timer? _keyboardTimer;
   bool _canSkip = false;
 
   bool get _matched => MissionPage.matches(widget.goalText, _controller.text);
@@ -54,15 +59,37 @@ class _MissionPageState extends State<MissionPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _skipTimer = Timer(widget.skipAfter, () {
       if (mounted) setState(() => _canSkip = true);
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 이 화면은 앱이 화면 밖에 있을 때 띄워진다. 폰 로그로 보면 자동 초점은 창이 초점을 받기
+    // 전에 키보드를 불러 안드로이드가 무시하고, 창이 초점을 받는 순간에는 안드로이드가 키보드를
+    // 숨긴다. 그래서 완전히 앞으로 온 뒤 잠시 있다가 다시 부른다.
+    if (state != AppLifecycleState.resumed) return;
+    _keyboardTimer?.cancel();
+    _keyboardTimer = Timer(_keyboardDelay, _showKeyboard);
+  }
+
+  void _showKeyboard() {
+    // 위에 다른 창(사유 시트 등)이 있으면 그 창을 건드리지 않는다.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _fieldFocus.context
+        ?.findAncestorStateOfType<EditableTextState>()
+        ?.requestKeyboard();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _keyboardTimer?.cancel();
     _skipTimer?.cancel();
     _controller.dispose();
+    _fieldFocus.dispose();
     super.dispose();
   }
 
@@ -111,6 +138,7 @@ class _MissionPageState extends State<MissionPage> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _controller,
+                    focusNode: _fieldFocus,
                     autofocus: true,
                     maxLines: 1,
                     textInputAction: TextInputAction.done,

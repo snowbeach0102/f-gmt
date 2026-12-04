@@ -237,6 +237,72 @@ void main() {
       expect(find.text(sheetTitle), findsOneWidget);
     });
 
+    /// 진짜 앱처럼 생명주기를 순서대로 알린다. 화면도 이 신호를 따라 그려지거나 멈춘다.
+    Future<void> lifecycle(
+      WidgetTester tester,
+      List<AppLifecycleState> states,
+    ) async {
+      for (final state in states) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    /// 앱이 화면 밖에 있을 때 미션을 시작하고, 창이 초점을 받기 직전(inactive)까지 간다.
+    Future<void> openMissionWhileAway(WidgetTester tester) async {
+      session.setGoalText(goal);
+      await pumpShell(tester);
+      await tester.tap(find.text('공부 시작'));
+      await tester.pump();
+
+      await lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+      clock = clock.add(const Duration(minutes: 3));
+      expect(session.beginMission(), isTrue);
+      await tester.pump();
+
+      await lifecycle(tester, [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+      ]);
+      expect(find.byType(MissionPage), findsOneWidget);
+    }
+
+    testWidgets('화면 밖에서 띄운 미션 화면은 앱이 앞으로 온 뒤 잠시 있다가 키보드를 부른다', (tester) async {
+      await openMissionWhileAway(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      // 폰에서는 창이 초점을 받는 순간 안드로이드가 키보드를 숨긴다.
+      tester.testTextInput.hide();
+
+      // 바로 부르면 숨기기와 겹치므로 0.3초가 되기 전에는 부르지 않아야 한다.
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+
+    testWidgets('미션 화면 위에 다른 창이 떠 있으면 키보드를 다시 부르지 않는다', (tester) async {
+      await openMissionWhileAway(tester);
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.byType(MissionPage)),
+          builder: (_) => const AlertDialog(content: Text('위에 뜬 창')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester.testTextInput.hide();
+
+      await lifecycle(tester, [AppLifecycleState.resumed]);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
     testWidgets('뒤로 가기로는 미션 화면이 닫히지 않는다', (tester) async {
       await startMission(tester);
 

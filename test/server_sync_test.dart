@@ -244,6 +244,29 @@ void main() {
       expect(find.text('같아요'), findsOneWidget);
     });
 
+    testWidgets('서버 기록 화면의 카드는 서로 붙지 않는다', (tester) async {
+      final store = StudyStore(null, true)
+        ..upsertRecord(_record('1', hour: 8))
+        ..upsertRecord(_record('2'));
+      final sync = ServerSync(store: store, client: server.client);
+      await pumpSettings(tester, store, sync);
+
+      await tester.tap(find.text('서버 기록'));
+      await tester.pumpAndSettle();
+
+      // 카드에서 실제로 색이 칠해지는 부분끼리의 간격을 잰다.
+      Rect painted(int index) => tester.getRect(
+        find
+            .descendant(
+              of: find.byType(Card).at(index),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(find.byType(Card), findsNWidgets(2));
+      expect(painted(1).top - painted(0).bottom, 8);
+    });
+
     testWidgets('서버에 닿지 않으면 알려 주고 안 보낸 개수를 보여 준다', (tester) async {
       server.down = true;
       final store = StudyStore(null, true)..upsertRecord(_record('1'));

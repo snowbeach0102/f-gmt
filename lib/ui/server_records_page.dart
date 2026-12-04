@@ -85,9 +85,12 @@ class _ServerRecordsPageState extends State<ServerRecordsPage> {
                     if (records != null && records.isEmpty)
                       const Text('서버에 저장된 기록이 아직 없어요.'),
                     for (final record in records ?? const <StudyRecord>[])
-                      _ServerRecordTile(
-                        server: record,
-                        phone: local[record.id],
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _ServerRecordTile(
+                          server: record,
+                          phone: local[record.id],
+                        ),
                       ),
                   ],
                 );
