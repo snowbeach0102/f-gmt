@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 공부 기록을 내 서버에 보낸다. 서버 주소를 넣지 않고 빌드하면 아무것도 보내지 않는다. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- 공부 중 알림(포그라운드 서비스)과 이탈 질문 알림. 알림 권한은 처음 공부를 시작할 때 묻는다. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>

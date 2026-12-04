@@ -15,7 +15,8 @@ import 'backup.dart';
 /// `SharedPreferences`에 JSON 글자로 저장한다. [prefs]가 null 이면 메모리에만 두고
 /// 저장하지 않는다(테스트나 저장이 필요 없는 화면용).
 class StudyStore extends ChangeNotifier {
-  StudyStore([SharedPreferences? prefs]) : _prefs = prefs {
+  StudyStore([SharedPreferences? prefs, this._trackUnsynced = false])
+    : _prefs = prefs {
     if (prefs != null) _load(prefs);
   }
 
@@ -24,8 +25,16 @@ class StudyStore extends ChangeNotifier {
   static const _memosKey = 'memos_v1';
   static const _settingsKey = 'settings_v1';
   static const _activeKey = 'active_session_v1';
+  static const _unsyncedKey = 'unsynced_v1';
 
   final SharedPreferences? _prefs;
+
+  /// 서버 기능이 켜졌는지. 켜졌을 때만 새로 생기거나 고친 기록을 안 보낸 목록에 넣는다.
+  final bool _trackUnsynced;
+
+  /// 아직 서버에 보내지 못한 기록의 번호.
+  final Set<String> _unsynced = {};
+  int _unsyncedRevision = 0;
 
   /// 지금 진행 중인 세션의 스냅샷. 앱이 꺼졌다 켜져도 이어 가려고 따로 둔다.
   Map<String, dynamic>? _active;
@@ -46,6 +55,39 @@ class StudyStore extends ChangeNotifier {
 
   /// 지금까지 요청한 저장이 모두 끝나면 완료되는 Future.
   Future<void> get saved => _lastWrite;
+
+  /// 보낼 것이 새로 생길 때마다 커진다.
+  int get unsyncedRevision => _unsyncedRevision;
+
+  /// 아직 서버에 보내지 못한 기록. 먼저 공부한 것부터.
+  List<StudyRecord> get unsyncedRecords => [
+    for (final record in _records.reversed)
+      if (_unsynced.contains(record.id)) record,
+  ];
+
+  /// [sent]를 서버에 저장했다. 보내는 사이에 기록이 바뀌었으면 목록에 남겨 다시 보낸다.
+  void markSynced(StudyRecord sent) {
+    if (!_records.any((record) => identical(record, sent))) return;
+    if (!_unsynced.remove(sent.id)) return;
+    _writeUnsynced();
+    notifyListeners();
+  }
+
+  void _markUnsynced(String id) {
+    if (!_trackUnsynced) return;
+    _unsynced.add(id);
+    _unsyncedRevision++;
+    _writeUnsynced();
+  }
+
+  void _writeUnsynced() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    final text = jsonEncode(_unsynced.toList());
+    _lastWrite = _lastWrite.catchError((_) {}).then((_) async {
+      await prefs.setString(_unsyncedKey, text);
+    });
+  }
 
   /// 앱이 꺼질 때 진행 중이던 세션의 스냅샷. 없으면 null.
   Map<String, dynamic>? get activeSession => _active;
@@ -77,6 +119,18 @@ class StudyStore extends ChangeNotifier {
   }
 
   void _load(SharedPreferences prefs) {
+    final rawUnsynced = prefs.getString(_unsyncedKey);
+    if (rawUnsynced != null) {
+      try {
+        _unsynced.addAll(
+          (jsonDecode(rawUnsynced) as List<dynamic>).whereType<String>(),
+        );
+      } on FormatException {
+        _unsynced.clear();
+      } on TypeError {
+        _unsynced.clear();
+      }
+    }
     final rawActive = prefs.getString(_activeKey);
     if (rawActive != null) {
       try {
@@ -161,12 +215,15 @@ class StudyStore extends ChangeNotifier {
     }
     next.sort((a, b) => b.startedAt.compareTo(a.startedAt));
     _records = next;
+    _markUnsynced(record.id);
     _changed();
   }
 
   void deleteRecord(String id) {
     final before = _records.length;
     _records = _records.where((r) => r.id != id).toList();
+    // 삭제는 서버로 보내지 않는다. 안 보낸 목록에서만 뺀다.
+    if (_unsynced.remove(id)) _writeUnsynced();
     if (_records.length != before) _changed();
   }
 
@@ -192,6 +249,7 @@ class StudyStore extends ChangeNotifier {
       goalText: old.goalText,
     );
     _records = next;
+    _markUnsynced(recordId);
     _changed();
   }
 
@@ -213,6 +271,7 @@ class StudyStore extends ChangeNotifier {
       goalText: old.goalText,
     );
     _records = next;
+    _markUnsynced(recordId);
     _changed();
   }
 
@@ -320,6 +379,8 @@ class StudyStore extends ChangeNotifier {
     _records = [];
     _subjects = [];
     _memos = [];
+    _unsynced.clear();
+    _writeUnsynced();
     _settings = _settings.copyWith(clearLastSubject: true);
     _changed();
   }

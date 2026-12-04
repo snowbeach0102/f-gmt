@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/server_client.dart';
+import 'data/server_scope.dart';
+import 'data/server_sync.dart';
 import 'data/study_store.dart';
 import 'nudge/nudge_platform.dart';
 import 'nudge/nudge_scheduler.dart';
@@ -15,13 +18,24 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 저장된 기록·설정을 읽은 뒤에 화면을 띄운다.
   final prefs = await SharedPreferences.getInstance();
-  runApp(FocusRecoveryApp(store: StudyStore(prefs)));
+  // 서버 주소와 키를 넣고 빌드했을 때만 서버 기능이 켜진다.
+  final server = ServerConfig.fromEnvironment();
+  final store = StudyStore(prefs, server != null);
+  final sync = server == null
+      ? null
+      : ServerSync(store: store, client: ServerClient(server));
+  // 지난번에 못 보낸 기록이 있으면 앱을 켤 때 다시 보낸다. 화면은 기다리지 않는다.
+  sync?.sendPending();
+  runApp(FocusRecoveryApp(store: store, sync: sync));
 }
 
 class FocusRecoveryApp extends StatelessWidget {
-  const FocusRecoveryApp({super.key, required this.store});
+  const FocusRecoveryApp({super.key, required this.store, this.sync});
 
   final StudyStore store;
+
+  /// 서버로 보내는 일. 서버 기능이 꺼졌으면 null.
+  final ServerSync? sync;
 
   /// 화면 꺼짐·켜짐·잠금 해제 신호. 여러 번 만들어지지 않도록 한 번만 받는다.
   static final Stream<ScreenEvent> _screenEvents = ScreenEvents.stream
@@ -36,6 +50,12 @@ class FocusRecoveryApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final app = _buildApp(context);
+    final sync = this.sync;
+    return sync == null ? app : ServerScope(sync: sync, child: app);
+  }
+
+  Widget _buildApp(BuildContext context) {
     // 설정 화면에서 화면 모양을 바꾸면 바로 반영되도록 저장소를 지켜본다.
     // 설정 화면이 권한을 확인할 수 있게 알림 통로(NudgeScope)를 맨 위에 둔다.
     // 백업 파일을 폰의 파일 창으로 내보내고 가져오는 통로(BackupScope)도 같은 자리에 둔다.
