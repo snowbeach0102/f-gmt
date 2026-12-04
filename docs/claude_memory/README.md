@@ -1,8 +1,8 @@
 # Claude 메모리 사본 (다른 컴퓨터로 옮기기용)
 
-Claude Code의 "메모리"는 **컴퓨터마다 따로** 저장된다(`C:\Users\<사용자>\.claude\projects\<프로젝트 폴더 이름>\memory\`). 그래서 다른 컴퓨터에서 Claude를 켜면 앞 컴퓨터에서 쌓은 메모리가 **없을 수 있다**. 이 폴더는 메모리 4개 파일을 저장소에 **그대로 복사한 사본**이다.
+Claude Code의 "메모리"는 **컴퓨터마다 따로** 저장된다(`C:\Users\<사용자>\.claude\projects\<프로젝트 폴더 이름>\memory\`). 그래서 다른 컴퓨터에서 Claude를 켜면 앞 컴퓨터에서 쌓은 메모리가 **없을 수 있다**. 이 폴더는 메모리 5개 파일을 저장소에 **그대로 복사한 사본**이다.
 
-- 지금 사본은 **2026-12-01에 컴퓨터 A의 메모리를 다시 복사한 것**이다. 원본이 바뀌면 다시 복사해야 한다(자동으로 맞춰지지 않는다).
+- 지금 사본은 **2026-12-04에 컴퓨터 A의 메모리를 다시 복사한 것**이다. 원본이 바뀌면 다시 복사해야 한다(자동으로 맞춰지지 않는다).
 - 같은 내용(작업 규칙, 인계서 규칙)은 `CLAUDE.md`에도 적혀 있다. Claude는 이 저장소 폴더에서 시작하면 `CLAUDE.md`를 자동으로 읽으므로, **아래 복원을 하지 않아도 규칙은 전해진다.** 메모리 복원은 있으면 더 좋은 보조 수단이다.
 
 ## 다른 컴퓨터에서 복원하는 법
@@ -10,7 +10,7 @@ Claude Code의 "메모리"는 **컴퓨터마다 따로** 저장된다(`C:\Users\
 그 컴퓨터에서 Claude Code를 이 저장소 폴더에서 한 번 열었다가 닫으면 메모리 폴더가 생긴다. 폴더 이름은 저장소 경로를 `-`로 바꾼 것이다. (컴퓨터 A는 `C:\f_gmt\f_gmt_main` → `C--f-gmt-f-gmt-main`. 저장소 경로가 다르면 폴더 이름도 다르다.)
 
 1. 메모리 폴더 위치를 찾는다: `C:\Users\<사용자>\.claude\projects\<경로를 바꾼 이름>\memory\`
-2. 이 폴더의 `*.md` 4개(`MEMORY.md`, `focus-recovery-app-rules.md`, `handoff-in-claude-md.md`, `next-conscious-return-nudge.md`)를 그 폴더에 복사한다. `README.md`(이 파일)는 복사하지 않는다.
+2. 이 폴더의 `*.md` 5개(`MEMORY.md`, `focus-recovery-app-rules.md`, `handoff-in-claude-md.md`, `next-conscious-return-nudge.md`, `phone-install-use-adb.md`)를 그 폴더에 복사한다. `README.md`(이 파일)는 복사하지 않는다.
 3. 이미 같은 이름의 메모리가 있으면 덮어쓰기 전에 내용을 비교한다. 그 컴퓨터에만 있는 내용은 지우지 않는다.
 
 Claude에게 직접 시켜도 된다: "docs/claude_memory의 파일을 이 컴퓨터의 Claude 메모리 폴더로 복사해 줘."
