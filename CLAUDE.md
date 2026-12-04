@@ -185,9 +185,9 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 
 **⚠ 그 순서 6번의 `flutter run`은 쓰지 않는다.** 설치가 실패하면 묻지 않고 앱을 지운다(9장 ⚠). 대신 순서 2번의 `flutter pub get --offline` 뒤에 `flutter build apk --debug --no-pub --dart-define=SERVER_URL=http://localhost:8080 --dart-define=SERVER_KEY=<서버에 준 키>`, 그다음 `adb install -r`. 컴퓨터 A의 pub 캐시에는 `http` 1.6.0·`http_parser` 4.1.2·`typed_data` 1.4.0이 있다(2026-12-04에 폴더만 확인. `flutter pub get --offline`은 아직 안 돌림).
 
-**⚠ 그 브랜치로 바꾸기 전에**: 이번 문서는 `docs/phone-check-aws-prompt` 브랜치에만 커밋되어 있다(`main`에 안 합침, 푸시 안 함). `git switch feat/server-sync`로 바꾸면 자동으로 읽히는 `CLAUDE.md`가 그 브랜치 것이 되는데, 거기에는 설치 경고가 없고 `flutter run`으로 설치하라고 적혀 있다. 그래서 바꾼 뒤 이번 문서 브랜치(`main`에 합쳤으면 `main`)를 그 브랜치에 합쳐도 되는지 사용자에게 물어(`CLAUDE.md` 충돌은 두 항목 모두 남김) 경고가 보이게 한 다음 폰 확인을 한다. 커밋 안 한 변경이 남아 있으면 `-f`·`stash`·되돌리기로 치우지 않는다.
+**⚠ 그 브랜치로 바꾸기 전에**: 이번 문서는 `main`에 합쳤다(2026-12-04, 푸시 여부는 `git status -sb`). `git switch feat/server-sync`로 바꾸면 자동으로 읽히는 `CLAUDE.md`가 그 브랜치 것이 되는데, 거기에는 설치 경고가 없고 `flutter run`으로 설치하라고 적혀 있다. 그래서 바꾼 뒤 `main`을 그 브랜치에 합쳐도 되는지 사용자에게 물어(`CLAUDE.md` 충돌은 두 항목 모두 남김) 경고가 보이게 한 다음 폰 확인을 한다. 커밋 안 한 변경이 남아 있으면 `-f`·`stash`·되돌리기로 치우지 않는다.
 
-**브랜치/커밋**: `main`(`3e5060a`)에서 새 브랜치 **`docs/phone-check-aws-prompt`** 를 만들었다. 이번에 고친 것은 문서뿐(`docs/확인기록.md`, 이 `CLAUDE.md`, `docs/서버_계획.md` 한 줄, `docs/제미나이_AWS_인계서.md`(아래 "이어서"), 메모리 사본 `docs/claude_memory/`의 `handoff-in-claude-md.md`·`MEMORY.md`·`README.md`·새 파일 `phone-install-use-adb.md`)이고, 사용자가 요청해 이 브랜치에 커밋 2개로 담았다(해시는 `git log --oneline -3`). **푸시와 `main` 합치기는 안 했다.** 앱 코드(`lib/`)는 안 바꿨다. **`feat/server-sync`와 합칠 때** 두 항목이 모두 "# 인계서" 바로 아래에 있어 `CLAUDE.md`가 충돌한다. 둘 다 남긴다(이 항목이 위).
+**브랜치/커밋**: `main`(`3e5060a`)에서 새 브랜치 **`docs/phone-check-aws-prompt`** 를 만들었다. 이번에 고친 것은 문서뿐(`docs/확인기록.md`, 이 `CLAUDE.md`, `docs/서버_계획.md` 한 줄, `docs/제미나이_AWS_인계서.md`(아래 "이어서"), 메모리 사본 `docs/claude_memory/`의 `handoff-in-claude-md.md`·`MEMORY.md`·`README.md`·새 파일 `phone-install-use-adb.md`)이고, 사용자가 요청해 이 브랜치에 커밋 2개로 담았다(해시는 `git log --oneline -3`). 이어서 사용자가 **"합치고 푸시"** 를 골라, 이 인계 수정 커밋까지 `main`에 병합 커밋(Squash 안 함)으로 합치고 푸시한다. **이 글은 푸시 전에 썼다**(결과는 `git status -sb`·`git log --oneline -6`). 작업 브랜치는 로컬에 남겨 두었다. 앱 코드(`lib/`)는 안 바꿨다. **`feat/server-sync`와 합칠 때** 두 항목이 모두 "# 인계서" 바로 아래에 있어 `CLAUDE.md`가 충돌한다. 둘 다 남긴다(이 항목이 위).
 
 ### 이번에 한 일 (사용자와 정한 것)
 - 사용자: "폰 확인 한번 해보자". 선택지에서 **"백업 → 시연 연습"** 순서와 최신 앱 **덮어 설치**를 골랐고, 중간부터는 **"너가 해줘"**(Claude가 adb로 누르고 확인)를 골랐다. 선택지에는 서버 2단계 확인이 없었다(위).
@@ -240,7 +240,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 - **D. 문서가 코드와 어긋남** — PRD v1.1·PDF는 통계 비교까지만(백업·서버 없음). v1.0 PDF 17쪽, Notion, 루트 `README.md`(이름·학번·과제 링크만, 서버 설명 없음), `docs/확인기록.md` 1~7장, 첫화면_구상.md(알림·미션·미션 비교·백업 화면 없음), PDF 화면 그림(통계 비교 카드·백업 버튼 없음). 점검에서 나온 것(안 고침): `docs/의식적_복귀_장치_설계.md` 5행·113행이 낡음, PRD의 폰 확인 목록(96~97행 근처)이 불완전. **앱 연결과 RDS까지 되면** PRD의 "Must: 미구현"·"서버로는 보내지 않는다"를 고친다(PRD.md를 고치면 `docs/pdf/v1.1/pages.cjs`와 PDF도).
 - **E. 서버·AI 장기 계획** — O① 뒤: 서버 통계·Seed(Should), 폴백(Could), HTTPS, 삭제 동기화, 로그인, 마지막에 AI. 스토어 심사는 받은 적 없음. 저장소가 공개이니 AWS 키·RDS 비밀번호·서버 설정 파일을 넣지 않는다.
 - **F. 사람에게 확인받기** — 친구 질문(PRD 확인 질문 5개)·`첫화면_구상.md` 7장 질문 4개·교수님 피드백·PRD 1장 본인 경험 "[ ]" 모두 미완. 친구에게 장표 10초 보여 주고 묻기도 안 함. 9주차 정리의 교수님 질문 3개(완성도 기준, AI를 내년으로, 고정 데모 사용자)는 답을 받았는지 모름.
-- **G. 깃·브랜치** — `main`이 합쳐진 것 중 가장 최신. **`main`에 없는 것: `origin/feat/server-sync`(서버 2단계, 12/4)**, **로컬 `docs/phone-check-aws-prompt`(이번 문서, 12/4, 푸시 안 함)**, `docs/midterm-presentation`(`e9c20ef`, 발표 자료), `origin/feat/records-and-stats`의 되돌림 커밋 2개(합쳐도 내용은 같음). 옛 브랜치는 지우기 전에 묻는다. 컴퓨터 B: 로컬 `main`을 원격에 맞췄고 옛 `ebe9227`은 `backup/main-ebe9227`에 남김, stash에 자동 생성 파일 2건.
+- **G. 깃·브랜치** — `main`이 합쳐진 것 중 가장 최신. **`main`에 없는 것: `origin/feat/server-sync`(서버 2단계, 12/4)**, `docs/midterm-presentation`(`e9c20ef`, 발표 자료), `origin/feat/records-and-stats`의 되돌림 커밋 2개(합쳐도 내용은 같음). 옛 브랜치는 지우기 전에 묻는다. 컴퓨터 B: 로컬 `main`을 원격에 맞췄고 옛 `ebe9227`은 `backup/main-ebe9227`에 남김, stash에 자동 생성 파일 2건.
 - **H. 알려진 한계** — 포모도로가 화면 밖에서 늦게 전환(P①과 연결), "기록 모두 지우기"가 진행 중 스냅샷을 안 지움, 화면 꺼짐 ③, 옛 기록의 "건너뜀"이 "미션 없음"에 섞임. 백업: 합치기만, 설정·진행 중 세션 제외, 평문 JSON, 두 폰에서 따로 고친 같은 기록은 "이 폰 것". 서버: H2에서만 확인, 삭제 주소 없음, `http://`(암호화 없음), 사용자·키 하나, 동시 저장 미시험, `/api/health`는 DB 확인 안 함. 앱 연결(2단계): 삭제·백업으로 불러온 기록·"이번에 할 일"·과목 번호·질문 메모는 안 보냄.
 - **I. 두 컴퓨터** — 이어받는 순서는 9장. **시작할 때 `git fetch --all`로 모든 원격 브랜치를 본다**(오늘 이것을 빠뜨렸다). 같은 파일(특히 `CLAUDE.md`, `확인기록.md`)을 동시에 고치면 충돌한다. 컴퓨터 B에는 Java 17이 있고 서버를 `--offline`으로 빌드·테스트했다(B의 12/4 항목). B의 훅 PATH(`node`·`git`·`flutter`)는 확인 안 함. B의 `--offline` 빌드에 없는 것이 있으면 받기 전에 묻는다. 폰 서명은 컴퓨터마다 다르다(9장). **A에는 MariaDB 서비스(`MariaDB`, `MariaDB_3308`)가 켜져 있다.**
 - **J. 12주차 중간발표** — 끝남. 자료는 `docs/midterm-presentation`에만 있고 기말 조건에는 그대로 못 쓴다. 교수님 피드백 없었음(2026-11-23까지).
@@ -250,6 +250,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 - 폰 "다운로드"의 `focus_recovery_backup_2026-12-04_*.json` 2개와 `%USERPROFILE%\f_gmt_phone_backup_2026-12-04\`(와 11-16 폴더)는 **공부 기록이 든 파일이다. 커밋·업로드하지 않는다.** 지우는 것은 사용자에게 묻는다.
 - 폰 캡처·영상에는 상태줄의 개인 알림이 찍힌다. 저장소·인터넷에 올리기 전에 본다.
 - 공부 중에는 `uiautomator dump`가 "could not get idle state"로 실패한다. `adb exec-out screencap -p`로 본다. `adb shell input text`는 한글을 못 친다. `adb wait-for-device`는 멈춰 있을 수 있다.
+- **커밋 전 비밀값 검색 규칙은 가짜 값으로 시험한 뒤 쓴다.** 2026-12-04에 컴퓨터 A의 Bash 도구로 만든 규칙에서 역슬래시 두 개가 하나가 되어 윈도우 사용자 폴더 경로를 하나도 못 잡았다(고치고 다시 검색해 걸린 것은 `<사용자>` 자리 표시 1줄뿐).
 - **발표 멈추는 날**(계획 8장): 12/11까지 RDS 저장·조회가 안 되면 PC 서버로, 12/12까지 EC2가 안 되면 PC 서버 + RDS로, 12/12부터 새 기능 없음, 12/13까지 장표·암기.
 - 아래 "열 번째" 항목의 주의할 점(공개 저장소 검색 후 커밋, AWS 비밀값·EC2 주소, `SessionApiTest`의 DB 설정 줄, MariaDB, 대본에 학번 금지, `flutter-study/`·`과제/13주차/`·훅 파일, 사용자의 추적 안 되는 4개)은 그대로다. 커밋·푸시는 사용자가 요청할 때만 한다.
 
@@ -258,7 +259,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 1. **P의 문제 중 무엇을 고칠지**(추천: 시연에 보이는 ②키보드·⑤앱 이름, 그다음 ①포모도로).
 2. **학교 AWS 조건 7가지**(계획상 12/4 마감) 확인했는지.
 3. 폰 "다운로드"의 백업 파일 2개를 지울지.
-4. 이번 문서 브랜치(`docs/phone-check-aws-prompt`)를 `main`에 합치고 푸시할지(`feat/server-sync`와 합칠 때 `CLAUDE.md` 충돌이 난다).
+4. (해결됨, 2026-12-04) 이번 문서를 `main`에 합치고 푸시: 사용자가 "합치고 푸시"를 골랐다. `feat/server-sync`와 합칠 때 `CLAUDE.md` 충돌이 나는 것은 남는다.
 5. 서버 범위를 다시 정할지(서버 계산 통계·Seed).
 6. 장표·대본·영상 일정, 장표 5장 구성과 교수님이 정한 파일 형식(영상 링크를 어디에 둘지).
 7. (앞에서부터 대기) 12주차 발표 자료 브랜치 합치기, 채점 뒤 README 학번 삭제·가림 이메일, 훅 더 고치기(안내·알림 빼기, 상시 규칙 점검, 자동 검사 뒤 바뀐 파일 알리기, 서버 테스트도 자동으로), 앞 항목들과 B의 "내가 정한 것"(실패 알림은 "서버 기록" 화면에서만, 응답 대기 10초, "서버 기록" 화면에 들어가면 안 보낸 것을 먼저 보내고 불러옴), `CLAUDE.md` 인계서 분리, 백업 기능의 PRD 반영, 백업 폰의 남은 확인, 옛 브랜치 정리, 설정 톱니바퀴 위치, v1.0 PDF·Notion·README.
