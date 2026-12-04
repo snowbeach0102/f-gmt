@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../data/backup.dart';
+import '../data/server_scope.dart';
 import '../data/study_store.dart';
 import '../models/app_settings.dart';
 import '../models/nudge_level.dart';
@@ -14,6 +15,7 @@ import '../platform/backup_platform.dart';
 import '../platform/backup_scope.dart';
 import 'app_theme.dart';
 import 'goal_picker.dart';
+import 'server_records_page.dart';
 import 'subject_picker.dart';
 import 'subject_style.dart';
 
@@ -248,6 +250,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final backup = BackupScope.maybeOf(context);
+    final server = ServerScope.maybeOf(context);
     return Scaffold(
       appBar: AppBar(title: const Text('설정')),
       body: SafeArea(
@@ -442,13 +445,32 @@ class SettingsPage extends StatelessWidget {
                     ),
                     _Section(
                       title: '데이터',
-                      caption: backup == null
-                          ? '기록은 이 폰 안에만 저장돼요.'
-                          : '기록은 이 폰 안에만 저장돼요. 백업 파일에는 공부 기록·과목·질문 메모가 '
-                                '그대로 들어가니, 저장할 곳을 잘 골라 주세요.',
+                      caption: [
+                        server == null
+                            ? '기록은 이 폰 안에만 저장돼요.'
+                            : '새로 끝내거나 고친 공부 기록은 서버에도 보내요. '
+                                  "질문 메모와 '이번에 할 일'은 보내지 않고, "
+                                  '여기서 지워도 서버에는 남아요.',
+                        if (backup != null)
+                          '백업 파일에는 공부 기록·과목·질문 메모가 그대로 들어가니, '
+                              '저장할 곳을 잘 골라 주세요.',
+                      ].join(' '),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (server != null) ...[
+                            OutlinedButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      ServerRecordsPage(sync: server),
+                                ),
+                              ),
+                              icon: const Icon(Icons.cloud_outlined),
+                              label: const Text('서버 기록'),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           if (backup != null) ...[
                             OutlinedButton.icon(
                               onPressed: () => _exportBackup(context, backup),
