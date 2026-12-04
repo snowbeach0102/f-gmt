@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: fb47f43c-2ac5-4ca8-9337-e8d7b82367ed
-  modified: 2026-11-15T14:05:58.184Z
+  modified: 2026-12-04T10:39:46.417Z
 ---
 
 작업(요청 한 덩어리)이 끝날 때마다 `C:\f_gmt\f_gmt_main\CLAUDE.md`의 "인계서" 섹션 **맨 위**에 새 항목을 추가한다. 이전 항목은 지우지 않고 아래로 밀어 둔다.
@@ -19,3 +19,5 @@ metadata:
 **다른 컴퓨터**: 메모리는 컴퓨터마다 따로라서 이 폴더의 파일을 저장소 `docs/claude_memory/`에 사본으로 두었다(2026-11-15, 노트북 이어받기용, 복원법은 그 폴더 README). 메모리를 고치면 사본도 다시 복사한다. 이어받기 순서는 CLAUDE.md 9장. 관련: [[focus-recovery-app-rules]], [[next-conscious-return-nudge]]
 
 **현황을 말하기 전에 모든 원격 브랜치를 본다** (2026-11-16 실수에서): 현재 브랜치의 ahead/behind만 보고 "새 커밋 없음"이라고 답했다가, 다른 컴퓨터가 `feat/session-autosave` → `feat/ignore-screen-off` → `feat/nudge-notifications`를 푸시해 둔 것을 놓쳤다. 상태·다음 할 일을 답하기 전에 `git fetch --all`과 `git branch -a -vv`, `git log --all --oneline`으로 다른 브랜치를 먼저 보고, 가장 최신 브랜치의 CLAUDE.md 인계서를 읽는다. 사용자 말(예: "전부 통과")을 문서에 쓰기 전에 그쪽 폰 기록과 맞는지도 대조한다.
+
+**같은 실수가 2026-12-04에도 있었다**: "폰 확인 해 보자"에 `main`만 보고 백업·시연을 확인했는데, 컴퓨터 B가 `origin/feat/server-sync`(서버 2단계, "폰 확인은 A에서")를 올려 두었고 요청 1분 전에 이 PC에도 받아져 있었다. **"해 보자" 같은 짧은 요청일수록 첫 도구 호출에서 원격 브랜치 목록(`git branch -r --sort=-committerdate`)을 먼저 본다.** 긴 대화가 요약된 뒤나 다음 날에도 마찬가지다.
