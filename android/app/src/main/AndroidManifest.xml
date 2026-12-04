@@ -8,7 +8,7 @@
     <!-- 복귀 미션이 다른 앱을 쓰는 중에 이 앱을 앞으로 가져오려면 필요하다. 사용자가 설정에서 직접 허용한다. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <application
-        android:label="f_gmt_main"
+        android:label="집중 회복"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
