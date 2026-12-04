@@ -61,7 +61,7 @@
 | | 그 밖 | `goal_picker`, `subject_picker`, `memo_sheet`, `reason_sheet`, `log_tile`, `summary_body`, `session_summary_dialog`, `subject_style`, `reason_style`, `empty_state` |
 | | `lib/main.dart` | `SharedPreferences`를 읽은 뒤 `StudyStore`를 만들어 앱을 띄움 |
 
-`test/` 16개 파일(총 296개, `main` 기준. `fix/demo-polish`는 미션 키보드 2개와 서버 기록 칸 간격 1개를 더해 299개. `feat/backup-export`까지는 14개 파일·281개이고, 13주차 과제의 `reason_sheet_dismiss_test.dart`가 2개, 서버 연결의 `server_sync_test.dart`가 13개를 더했다), `tool/`에는 화면 그림·PDF 도구가 있다.
+`test/` 16개 파일(총 299개. 2026-12-05 시연 수정에서 미션 키보드 2개와 서버 기록 칸 간격 1개를 더했다. `feat/backup-export`까지는 14개 파일·281개이고, 13주차 과제의 `reason_sheet_dismiss_test.dart`가 2개, 서버 연결의 `server_sync_test.dart`가 13개를 더했다), `tool/`에는 화면 그림·PDF 도구가 있다.
 
 `server/`는 공부 기록을 저장·조회하는 Spring Boot 4.1.1 서버(Java 17)다. 2026-12-01에 1단계(PC 서버)를 만들었다. 파일 설명과 켜는 법은 `server/README.md`. **앱 연결(`lib/data/server_*.dart`, `lib/ui/server_records_page.dart`)은 2026-12-05에 `main`에 합쳤다. 서버 주소·키를 `--dart-define`으로 넣고 만든 앱에서만 켜진다.** 서버의 약속(포트·환경 변수·API·표·JSON)은 `docs/서버_계획.md` 5장이고, 바꾸면 `docs/제미나이_AWS_인계서.md`도 고쳐 사용자에게 알린다.
 
@@ -92,7 +92,7 @@
 
 ```bash
 flutter analyze
-flutter test                                   # 296개 (main), fix/demo-polish 는 299개
+flutter test                                   # 299개
 flutter test tool/screenshots_c4_test.dart     # 13주차 C4 닫기 전·후 그림 (과제/13주차/img 의 제출 그림을 덮어쓴다. SCREENSHOT_DIR 로 바꿀 수 있다)
 SCREENSHOT_DIR=<폴더> flutter test tool/screenshots_features_test.dart   # 새 화면 그림 (기본 저장 위치는 docs/pdf/img)
 flutter test tool/screenshots_test.dart        # 타이머 단일 화면 그림(옛 PDF용, 저장소 없이 그림)
@@ -136,7 +136,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
    - 이 폴더에서 여는 Claude Code 세션에는 검수 훅이 켜진다(`node`·`git`·`flutter`가 PATH에 있어야 한다). 끝낼 때는 사용자가 요청하면 커밋·푸시한다(두 컴퓨터에서 동시에 같은 파일, 특히 이 `CLAUDE.md`를 고치면 충돌한다. 한 번에 한 컴퓨터에서만 작업한다).
 2. 이 파일을 읽는다. 특히 맨 아래 인계서 **맨 위 항목의 "미해결 목록"과 "결정 대기 질문"**.
 3. 환경을 확인한다. 결과가 다르면 그 차이를 먼저 사용자에게 알린다.
-   - `flutter pub get` → `flutter analyze` → `flutter test`. `main`에서는 **296개 통과**(13주차 C4 테스트 2개, 서버 연결 테스트 13개 포함)가 나와야 한다(옛 브랜치 `feat/mission-stats`는 249개, `feat/backup-export`는 281개).
+   - `flutter pub get` → `flutter analyze` → `flutter test`. `main`에서는 **299개 통과**(13주차 C4 테스트 2개, 서버 연결 테스트 13개, 2026-12-05 시연 수정 테스트 3개 포함)가 나와야 한다(옛 브랜치 `feat/mission-stats`는 249개, `feat/backup-export`는 281개).
      - `pub get`이 `Got dependencies!` 뒤에 "Building with plugins requires symlink support… Developer Mode" 안내를 내고 **오류(exit 1)로 끝날 수 있다.** 2026-12-01에 컴퓨터 A의 새 사본에서는 그 상태에서도 `analyze`·`test`가 통과했다. 폰에 설치할 때 이것 때문에 막히면 개발자 모드는 사용자가 켠다.
    - `node --test .claude/hooks/workflow.test.cjs` → **27개 통과**.
    - 서버: **JDK 17**이 필요하다(`java -version`으로 확인, 설치는 사용자가). `cd server` 뒤 `.\gradlew.bat test` → **15개 통과**. 처음에는 `--offline`을 빼야 하고 **Gradle 9.7.1과 라이브러리를 인터넷에서 받으므로, 받기 전에 사용자에게 알리고 묻는다**(컴퓨터 A에서 Gradle을 푼 크기는 약 164MB, 실행·테스트용 라이브러리 jar 91개는 약 38MB. 빌드 도구 몫은 따로이고 내려받는 압축 크기는 재지 않았다).
@@ -185,7 +185,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 
 **⚠ 지금 폰의 앱은 `fix/demo-polish`의 고친 코드(둘째 키보드 수정까지)를 서버 설정 없이 만든 것이다.** 서버 시연(영상)을 하려면 `--dart-define`을 넣어 다시 만들어 `adb install -r`로 덮어 설치한다.
 
-**브랜치/커밋**: `fix/demo-polish`(`main` `66051a1`에서 만듦). 사용자가 요청해 2026-12-05에 **커밋 2개**(코드·테스트 / 문서)를 만들었다(해시는 `git log --oneline -3`). **푸시하지 않았고 `main`에 합치지 않았다**(요청받지 않음). `linux/`·`macos/`의 자동 생성 파일 2개는 "수정됨"으로 보여도 글 변화가 없어 담지 않았다.
+**브랜치/커밋**: `fix/demo-polish`(`main` `66051a1`에서 만듦). 사용자가 요청해 2026-12-05에 **커밋 2개**(코드·테스트 / 문서)를 만들었다(해시는 `git log --oneline -3`). 이어서 사용자가 **"푸시하고 합쳐 줘"** 라고 해서 브랜치를 푸시하고 `main`에 병합 커밋(Squash 안 함)으로 합쳐 `main`도 푸시한다(이 인계 수정 커밋 포함). **이 글은 푸시 전에 썼다**(결과는 `git status -sb`·`git log --oneline -3 origin/main`). `linux/`·`macos/`의 자동 생성 파일 2개는 "수정됨"으로 보여도 글 변화가 없어 담지 않았다.
 
 ### 이번에 한 일 (사용자와 정한 것)
 - "다음으로 시연에 보이는 문제 3개를 고칠까요?"에 **"네, 고쳐 줘"**: ① 미션 화면 키보드 ② 앱 이름 "집중 회복"(`AndroidManifest.xml`, 패키지 id·권한은 그대로) ③ "서버 기록" 칸 간격 8(`server_records_page.dart`). 새 테스트 3개.
@@ -229,7 +229,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 - **D. 문서가 코드와 어긋남** — PRD v1.1·PDF는 통계 비교까지만(백업·서버 없음). v1.0 PDF 17쪽, Notion, 루트 `README.md`, `docs/확인기록.md` 1~7장, 첫화면_구상.md(알림·미션·미션 비교·백업·서버 기록 화면 없음), PDF 화면 그림(통계 비교 카드·백업 버튼·서버 기록 없음). `docs/의식적_복귀_장치_설계.md` 5행·113행이 낡음, PRD의 폰 확인 목록이 불완전. `확인기록.md` 8-10~8-12의 문제 설명은 날짜 있는 기록이라 그대로 두었다(고친 것은 8-13). **RDS까지 되면** PRD의 "Must: 미구현"·"서버로는 보내지 않는다"를 고친다(PRD.md를 고치면 `docs/pdf/v1.1/pages.cjs`와 PDF도).
 - **E. 서버·AI 장기 계획** — O① 뒤: 서버 통계·Seed(Should), 폴백(Could), HTTPS, 삭제 동기화, 로그인, 마지막에 AI. 스토어 심사는 받은 적 없음. 저장소가 공개이니 AWS 키·RDS 비밀번호·서버 설정 파일을 넣지 않는다.
 - **F. 사람에게 확인받기** — 친구 질문(PRD 확인 질문 5개)·`첫화면_구상.md` 7장 질문 4개·교수님 피드백·PRD 1장 본인 경험 "[ ]" 모두 미완. 친구에게 장표 10초 보여 주고 묻기도 안 함. 9주차 정리의 교수님 질문 3개(완성도 기준, AI를 내년으로, 고정 데모 사용자)는 답을 받았는지 모름.
-- **G. 깃·브랜치** — `main`은 서버 2단계까지 합쳐 푸시했다(`66051a1`). **`fix/demo-polish`는 커밋했고 푸시 전**(이 PC에만 있다). `main`에 없는 것: `docs/midterm-presentation`(`e9c20ef`), `origin/feat/records-and-stats`의 되돌림 커밋 2개. 로컬 `docs/phone-check-aws-prompt`는 내용이 `main`에 있다. 옛 브랜치는 지우기 전에 묻는다. 컴퓨터 B: `backup/main-ebe9227`, stash에 자동 생성 파일 2건.
+- **G. 깃·브랜치** — **2026-12-05에 시연 수정(`fix/demo-polish`)까지 `main`에 합쳤다**(푸시 결과는 `git log --oneline -3 origin/main`. 브랜치는 남겨 둔다). `main`에 없는 것: `docs/midterm-presentation`(`e9c20ef`), `origin/feat/records-and-stats`의 되돌림 커밋 2개. 로컬 `docs/phone-check-aws-prompt`는 내용이 `main`에 있다. 옛 브랜치는 지우기 전에 묻는다. 컴퓨터 B: `backup/main-ebe9227`, stash에 자동 생성 파일 2건.
 - **H. 알려진 한계** — 포모도로가 화면 밖에서 늦게 전환, "기록 모두 지우기"가 진행 중 스냅샷을 안 지움, 화면 꺼짐 ③, 옛 기록의 "건너뜀"이 "미션 없음"에 섞임. 미션 키보드: 0.3초는 이 폰의 로그를 보고 정한 값이라, 창이 초점을 받을 때의 숨기기가 더 늦게 오는 폰에서는 다시 가려질 수 있다(이 폰에서만 확인). 다시 부르는 예약은 `resumed`를 받을 때만 해서, 미션 화면이 그 **뒤에** 처음 그려지면 자동 초점에만 맡긴다(코드 읽기, 재현 안 함. 화면을 만들 때도 0.3초 뒤를 예약하면 막힌다. 폰에서 확인한 코드를 그대로 두려고 안 고침). 백업: 합치기만, 설정·진행 중 세션 제외, 평문 JSON, 두 폰에서 따로 고친 같은 기록은 "이 폰 것"을 남김. 서버: H2에서만 확인, 삭제 주소 없음, `http://`(암호화 없음), 사용자·키 하나, 동시 저장 미시험, `/api/health`는 DB 확인 안 함, 키는 APK에서 꺼낼 수 있음. 앱 연결: 삭제·백업으로 불러온 기록·"이번에 할 일"·과목 번호·질문 메모는 안 보냄.
 - **I. 두 컴퓨터** — 이어받는 순서는 9장. 시작할 때 `git fetch --all`로 모든 원격 브랜치를 본다. 같은 파일(특히 `CLAUDE.md`, `확인기록.md`)을 동시에 고치면 충돌. 컴퓨터 B에는 Java 17이 있다. B의 훅 PATH는 확인 안 함. B의 `--offline` 빌드에 없는 것이 있으면 받기 전에 묻는다. 폰 서명은 컴퓨터마다 다르다. A에는 MariaDB 서비스(`MariaDB`, `MariaDB_3308`)가 켜져 있다.
 - **J. 12주차 중간발표** — 끝남. 자료는 `docs/midterm-presentation`에만 있고 기말 조건에는 그대로 못 쓴다. 교수님 피드백 없었음(2026-11-23까지).
@@ -244,7 +244,7 @@ node --test .claude/hooks/workflow.test.cjs    # 검수 워크플로우 훅 테�
 - 커밋 전 비밀값 검색 규칙은 가짜 값으로 시험한 뒤 쓴다. 바로 아래 12/4 항목들과 "열 번째" 항목의 주의할 점은 그대로다. 커밋·푸시는 사용자가 요청할 때만 한다.
 
 ### 결정을 기다리는 질문
-0. `fix/demo-polish`를 푸시하고 `main`에 합칠지.
+0. ~~`fix/demo-polish`를 푸시하고 `main`에 합칠지~~ → 함(2026-12-05, 사용자 "푸시하고 합쳐 줘").
 1. 홈에 갔다 돌아올 때도 안 보낸 기록을 다시 보내게 할지(고장이 아니라 작은 개선. 지금은 앱을 새로 켤 때·새로 보낼 것이 생길 때·"서버 기록" 화면에서만 보낸다).
 2. 남은 P①③④⑥⑦⑧(⑧은 앱 아이콘)·Q②③④ 중 무엇을 고칠지. 미션 키보드의 좁은 틈(H)을 보강할지(고치면 폰에서 다시 확인해야 한다).
 3. **학교 AWS 조건 7가지** 확인했는지(계획상 12/4까지였다).
