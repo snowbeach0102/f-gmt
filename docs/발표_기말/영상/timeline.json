@@ -1,0 +1,129 @@
+{
+ "crop_top": 60,
+ "delogo": null,
+ "cover": [
+  [
+   668,
+   0,
+   52,
+   24
+  ],
+  [
+   696,
+   0,
+   24,
+   46
+  ]
+ ],
+ "clips": [
+  {
+   "step": 1,
+   "src": "raw/f_gmt_demo_1.mp4",
+   "ss": 2.4,
+   "to": 10.7,
+   "speed": 1.5,
+   "vy": 0
+  },
+  {
+   "step": 2,
+   "src": "raw/f_gmt_demo_1.mp4",
+   "ss": 14.9,
+   "to": 15.55,
+   "speed": 1,
+   "vy": 0
+  },
+  {
+   "step": 2,
+   "src": "raw/f_gmt_demo_1.mp4",
+   "ss": 17.85,
+   "to": 19.0,
+   "speed": 1,
+   "vy": 470
+  },
+  {
+   "step": 2,
+   "src": "raw/f_gmt_demo_1.mp4",
+   "ss": 22,
+   "to": 104,
+   "speed": 24,
+   "badge": "3분 경과",
+   "vy": 470
+  },
+  {
+   "step": 2,
+   "src": "raw/f_gmt_demo_1.mp4",
+   "ss": 118,
+   "to": 154,
+   "speed": 24,
+   "badge": "3분 경과",
+   "vy": 470
+  },
+  {
+   "step": 2,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 9,
+   "to": 17,
+   "speed": 8,
+   "badge": "3분 경과",
+   "vy": 470
+  },
+  {
+   "step": 3,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 18.0,
+   "to": 19.6,
+   "speed": 1,
+   "vy": 0,
+   "cover_at": 19.4
+  },
+  {
+   "step": 3,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 36.4,
+   "to": 42.0,
+   "speed": 1.5,
+   "vy": 0
+  },
+  {
+   "step": 4,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 43.2,
+   "to": 44.4,
+   "speed": 1,
+   "vy": 470
+  },
+  {
+   "step": 4,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 54.0,
+   "to": 55.5,
+   "speed": 1,
+   "vy": 0,
+   "cover_at": 55.3
+  },
+  {
+   "step": 4,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 70.7,
+   "to": 72.0,
+   "speed": 1,
+   "vy": 0
+  },
+  {
+   "step": 4,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 81.9,
+   "to": 83.1,
+   "speed": 1,
+   "vy": 0
+  },
+  {
+   "step": 4,
+   "src": "raw/f_gmt_demo_2.mp4",
+   "ss": 83.1,
+   "to": 89.5,
+   "speed": 1,
+   "vy": 0
+  }
+ ]
+}
